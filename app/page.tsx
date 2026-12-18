@@ -1,68 +1,220 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState } from "react";
+import { Heart, X } from "lucide-react";
+import SparksNav from "./components/SparksNav";
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+type RelationshipStatus =
+  | "All"
+  | "Friendship"
+  | "Situationship"
+  | "Benching"
+  | "Living Together"
+  | "Casual"
+  | "Serious";
+
+interface Profile {
+  id: number;
+  name: string;
+  age: number;
+  city: string;
+  status: Exclude<RelationshipStatus, "All">;
+  bio: string;
+  imageUrl: string;
+}
+
+// ─── Data ────────────────────────────────────────────────────────────────────
+
+const STATUSES: RelationshipStatus[] = [
+  "All",
+  "Friendship",
+  "Situationship",
+  "Benching",
+  "Living Together",
+  "Casual",
+  "Serious",
+];
+
+const STATUS_COLORS: Record<Exclude<RelationshipStatus, "All">, string> = {
+  Friendship:        "bg-blue-100 text-blue-700",
+  Situationship:     "bg-purple-100 text-purple-700",
+  Benching:          "bg-yellow-100 text-yellow-700",
+  "Living Together": "bg-green-100 text-green-700",
+  Casual:            "bg-orange-100 text-orange-700",
+  Serious:           "bg-rose-100 text-rose-700",
+};
+
+const PROFILES: Profile[] = [
+  {
+    id: 1,
+    name: "Priya Sharma",
+    age: 26,
+    city: "Chennai",
+    status: "Serious",
+    bio: "Bookworm by day, stargazer by night ✨",
+    imageUrl: "https://i.pravatar.cc/400?img=47",
+  },
+  {
+    id: 2,
+    name: "Arjun Nair",
+    age: 29,
+    city: "Bengaluru",
+    status: "Casual",
+    bio: "Coffee addict, weekend hiker, bad pun enthusiast ☕",
+    imageUrl: "https://i.pravatar.cc/400?img=11",
+  },
+  {
+    id: 3,
+    name: "Meera Iyer",
+    age: 24,
+    city: "Chennai",
+    status: "Friendship",
+    bio: "Looking for someone to binge K-dramas with 🎬",
+    imageUrl: "https://i.pravatar.cc/400?img=48",
+  },
+  {
+    id: 4,
+    name: "Karthik Raj",
+    age: 31,
+    city: "Bengaluru",
+    status: "Situationship",
+    bio: "Chef in the making, serial plant killer 🌿",
+    imageUrl: "https://i.pravatar.cc/400?img=15",
+  },
+  {
+    id: 5,
+    name: "Divya Menon",
+    age: 27,
+    city: "Coimbatore",
+    status: "Living Together",
+    bio: "Architect + yoga teacher, somehow it works 🏡",
+    imageUrl: "https://i.pravatar.cc/400?img=49",
+  },
+  {
+    id: 6,
+    name: "Rahul Verma",
+    age: 28,
+    city: "Hyderabad",
+    status: "Benching",
+    bio: "Still deciding what I want — honest, at least 😅",
+    imageUrl: "https://i.pravatar.cc/400?img=12",
+  },
+];
+
+// ─── Profile Card ─────────────────────────────────────────────────────────────
+
+function ProfileCard({ profile }: { profile: Profile }) {
+  const [matched, setMatched] = useState(false);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden flex flex-col transition-all duration-200 hover:shadow-lg hover:-translate-y-1">
+      <div className="relative w-full h-60">
+        <img
+          src={profile.imageUrl}
+          alt={profile.name}
+          className="w-full h-full object-cover"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+        <span className={`absolute top-3 left-3 text-xs font-semibold px-2.5 py-1 rounded-full ${STATUS_COLORS[profile.status]}`}>
+          {profile.status}
+        </span>
+      </div>
+
+      <div className="flex flex-col flex-1 px-4 pt-3 pb-4">
+        <div className="flex items-baseline justify-between">
+          <h3 className="text-base font-bold text-gray-900">
+            {profile.name}, {profile.age}
+          </h3>
+          <span className="text-xs text-gray-400">{profile.city}</span>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+        <p className="mt-1 text-sm text-gray-500 leading-snug flex-1">{profile.bio}</p>
+
+        <div className="mt-4 flex gap-3">
+          <button
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full border border-gray-200 text-gray-500 hover:bg-gray-50 hover:border-gray-300 active:scale-95 transition-all text-sm font-medium"
+            aria-label="Skip"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <X size={15} />
+            Skip
+          </button>
+          <button
+            onClick={() => setMatched(true)}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full text-sm font-semibold active:scale-95 transition-all ${
+              matched ? "bg-green-500 text-white" : "bg-rose-500 text-white hover:bg-rose-600"
+            }`}
+            aria-label={matched ? "Matched" : "Match"}
           >
-            Documentation
-          </a>
+            <Heart size={15} fill={matched ? "white" : "none"} />
+            {matched ? "Matched!" : "Match"}
+          </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+export default function HomePage() {
+  const [activeFilter, setActiveFilter] = useState<RelationshipStatus>("All");
+
+  const filtered =
+    activeFilter === "All"
+      ? PROFILES
+      : PROFILES.filter((p) => p.status === activeFilter);
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      <SparksNav notifCount={3} />
+
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-8">
+
+        {/* Filter bar */}
+        <div className="mb-6">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-lg font-bold text-gray-900">Discover People</h2>
+            <span className="text-sm text-gray-400">
+              {filtered.length} {filtered.length === 1 ? "profile" : "profiles"}
+            </span>
+          </div>
+
+          <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1 md:flex-wrap md:overflow-visible">
+            {STATUSES.map((s) => (
+              <button
+                key={s}
+                onClick={() => setActiveFilter(s)}
+                className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold border transition-colors whitespace-nowrap ${
+                  activeFilter === s
+                    ? "bg-rose-500 text-white border-rose-500 shadow-sm"
+                    : "bg-white text-gray-600 border-gray-200 hover:border-rose-300 hover:text-rose-500"
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Profile grid */}
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-24 text-gray-400">
+            <span className="text-5xl mb-4">🔍</span>
+            <p className="text-base font-medium">No profiles for this status yet.</p>
+            <button
+              onClick={() => setActiveFilter("All")}
+              className="mt-4 px-5 py-2 rounded-full bg-rose-500 text-white text-sm font-semibold hover:bg-rose-600 transition-colors"
+            >
+              Show all profiles
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filtered.map((profile) => (
+              <ProfileCard key={profile.id} profile={profile} />
+            ))}
+          </div>
+        )}
       </main>
     </div>
   );
