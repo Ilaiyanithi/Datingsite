@@ -33,3 +33,9 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Match popup entrance animation */
+@keyframes popIn {
+  from { transform: scale(0.85); opacity: 0; }
+  to   { transform: scale(1);    opacity: 1; }
+}

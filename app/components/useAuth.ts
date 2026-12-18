@@ -1,5 +1,9 @@
 "use client";
 
+// Legacy localStorage helpers — kept for backwards compat with any
+// remaining callers, but auth is now driven by Supabase sessions.
+// See components/Navbar.tsx for the AuthGuard implementation.
+
 const AUTH_KEY = "sparks_authed";
 
 export function getIsAuthed(): boolean {

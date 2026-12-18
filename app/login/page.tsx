@@ -4,44 +4,53 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff, Heart, Loader2 } from "lucide-react";
-import { getIsAuthed, setAuthed } from "../components/useAuth";
+import { supabase } from "@/lib/supabase";
 
-// Demo credentials — purely client-side, no real auth
-const DEMO_EMAIL    = "demo@sparks.app";
-const DEMO_PASSWORD = "sparks123";
+const inputCls =
+  "w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm text-gray-900 " +
+  "placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-rose-300 " +
+  "focus:border-transparent transition";
 
 export default function LoginPage() {
   const router = useRouter();
+
   const [email,    setEmail]    = useState("");
   const [password, setPassword] = useState("");
   const [showPw,   setShowPw]   = useState(false);
   const [loading,  setLoading]  = useState(false);
   const [error,    setError]    = useState("");
 
-  // If already logged in, bounce to home immediately
+  // If already logged in, bounce to home
   useEffect(() => {
-    if (getIsAuthed()) router.replace("/");
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) router.replace("/");
+    });
   }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+
+    if (!email.trim())    return setError("Email is required.");
+    if (!password)        return setError("Password is required.");
+
     setLoading(true);
 
-    // Simulate a network round-trip so the button feels real
-    await new Promise((r) => setTimeout(r, 800));
+    const { error: authError } = await supabase.auth.signInWithPassword({
+      email:    email.trim().toLowerCase(),
+      password,
+    });
 
-    if (email.trim().toLowerCase() === DEMO_EMAIL && password === DEMO_PASSWORD) {
-      setAuthed(true);
-      router.replace("/");
-    } else {
-      setError("Invalid email or password. Try demo@sparks.app / sparks123");
+    if (authError) {
+      // Supabase returns "Invalid login credentials" for wrong email/password —
+      // surface it directly; it's already user-friendly.
+      setError(authError.message);
       setLoading(false);
+      return;
     }
-  }
 
-  const inputBase =
-    "w-full px-4 py-2.5 rounded-xl border text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-rose-300 focus:border-transparent transition placeholder:text-gray-400";
+    router.replace("/");
+  }
 
   return (
     <main className="flex min-h-screen w-full items-center justify-center bg-gradient-to-br from-rose-50 via-pink-50 to-orange-50 px-4 py-10">
@@ -62,40 +71,43 @@ export default function LoginPage() {
 
             {/* Email */}
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+              <label htmlFor="email" className="block text-sm font-semibold text-gray-700 mb-1.5">
                 Email address
               </label>
               <input
+                id="email"
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                required
-                className={`${inputBase} border-gray-200`}
+                className={inputCls}
               />
             </div>
 
             {/* Password */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-sm font-semibold text-gray-700">Password</label>
+                <label htmlFor="password" className="text-sm font-semibold text-gray-700">
+                  Password
+                </label>
                 <button
                   type="button"
                   className="text-xs text-rose-500 hover:underline font-medium"
+                  onClick={() => setError("Password reset is not yet enabled.")}
                 >
                   Forgot password?
                 </button>
               </div>
               <div className="relative">
                 <input
+                  id="password"
                   type={showPw ? "text" : "password"}
                   autoComplete="current-password"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className={`${inputBase} border-gray-200 pr-11`}
+                  className={`${inputCls} pr-11`}
                 />
                 <button
                   type="button"
@@ -122,39 +134,18 @@ export default function LoginPage() {
               className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-semibold hover:bg-rose-600 active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed transition-all shadow-sm mt-1"
             >
               {loading ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Signing in…
-                </>
+                <><Loader2 size={16} className="animate-spin" /> Signing in…</>
               ) : (
                 "Sign In"
               )}
             </button>
           </form>
-
-          {/* Divider */}
-          <div className="relative flex items-center my-5">
-            <div className="flex-grow border-t border-gray-100" />
-            <span className="mx-3 text-xs font-medium uppercase tracking-wider text-gray-400">
-              demo hint
-            </span>
-            <div className="flex-grow border-t border-gray-100" />
-          </div>
-
-          {/* Demo credentials hint */}
-          <div className="bg-gray-50 rounded-xl px-4 py-3 text-xs text-gray-500 space-y-0.5">
-            <p><span className="font-semibold text-gray-700">Email:</span> demo@sparks.app</p>
-            <p><span className="font-semibold text-gray-700">Password:</span> sparks123</p>
-          </div>
         </div>
 
         {/* Footer */}
         <p className="mt-5 text-center text-sm text-gray-500">
           Don&apos;t have an account?{" "}
-          <Link
-            href="/signup"
-            className="font-semibold text-rose-500 hover:text-rose-600 transition-colors"
-          >
+          <Link href="/signup" className="font-semibold text-rose-500 hover:text-rose-600 transition-colors">
             Sign up
           </Link>
         </p>

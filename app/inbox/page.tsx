@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { InboxClient } from "@/components/InboxClient";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function InboxPage() {
-  return <InboxClient />;
+  return (
+    <Suspense fallback={null}>
+      <InboxClient />
+    </Suspense>
+  );
 }
