@@ -4,9 +4,9 @@ import {
   useEffect, useRef, useState, useCallback, type FormEvent,
 } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, Heart, MessageCircleHeart, Search, Send, Sparkles, Loader2, AlertCircle,
+  ArrowLeft, Heart, MessageCircleHeart, Search, Send, Sparkles, Loader2, AlertCircle, X,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import { supabase, getCurrentUser } from "@/lib/supabase";
@@ -120,6 +120,7 @@ function ErrorBanner({ msg, onClose }: { msg: string; onClose: () => void }) {
 // ─── InboxClient ─────────────────────────────────────────────────────────────
 
 export function InboxClient() {
+  const router       = useRouter();
   const searchParams = useSearchParams();
 
   // ── Core state ────────────────────────────────────────────────────────────
@@ -151,6 +152,35 @@ export function InboxClient() {
   useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
 
   const totalUnread = matches.reduce((s, m) => s + m.unreadCount, 0);
+
+  // ── Chat selection: Instagram-DM style — nothing open until chosen ──────
+
+  const selectedUser = matches.find(u => u.id === selectedId) ?? null;
+
+  /** Open a chat from the sidebar and mirror it into the URL (no history spam). */
+  const openMatch = useCallback((user: MatchedUser) => {
+    setSelectedId(user.id);
+    setMobileChatOpen(true);
+    router.replace(`/inbox?matchId=${user.matchId}`, { scroll: false });
+  }, [router]);
+
+  /** Close the open chat → clean `/inbox` URL + Instagram-style empty state. */
+  const closeChat = useCallback(() => {
+    setSelectedId(null);
+    setMobileChatOpen(false);
+    setMessages([]);
+    setDraftMessage("");
+    router.replace("/inbox", { scroll: false });
+  }, [router]);
+
+  // Escape closes the currently open chat.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") closeChat();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeChat]);
 
   // ── Load sidebar list (runs once on mount) ────────────────────────────────
 
@@ -354,12 +384,10 @@ export function InboxClient() {
 
         const matchIdParam = searchParams.get("matchId");
         if (matchIdParam) {
-          // Accept any row id of the pair (e.g. a legacy duplicate id passed
-          // via a deep link) — the canonical thread is still opened.
+          // Only an explicit ?matchId= deep link (e.g. "Send Message" from the
+          // match popup) auto-opens a chat. Plain /inbox keeps nothing selected.
           const target = list.find(u => u.matchIds.includes(matchIdParam) || u.matchId === matchIdParam);
           if (target) { setSelectedId(target.id); setMobileChatOpen(true); }
-        } else if (list.length > 0) {
-          setSelectedId(list[0].id);
         }
       } catch (e) {
         // Missing/invalid Supabase config or a failed request — show the
@@ -574,7 +602,6 @@ export function InboxClient() {
 
   // ── Derived ───────────────────────────────────────────────────────────────
 
-  const selectedUser    = matches.find(u => u.id === selectedId) ?? null;
   const filteredMatches = matches.filter(u => {
     const q = searchQuery.trim().toLowerCase();
     return !q || u.name.toLowerCase().includes(q) || u.city.toLowerCase().includes(q);
@@ -634,7 +661,7 @@ export function InboxClient() {
                   <button
                     key={user.id}
                     type="button"
-                    onClick={() => { setSelectedId(user.id); setMobileChatOpen(true); }}
+                    onClick={() => openMatch(user)}
                     className={`flex w-full items-start gap-3 px-4 py-3.5 text-left
                       transition-colors cursor-pointer ${
                       selectedId === user.id
@@ -693,8 +720,8 @@ export function InboxClient() {
                   <div className="flex min-w-0 items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setMobileChatOpen(false)}
-                      aria-label="Back"
+                      onClick={closeChat}
+                      aria-label="Back to matches"
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full
                         text-gray-600 hover:bg-gray-100 md:hidden cursor-pointer"
                     >
@@ -722,10 +749,23 @@ export function InboxClient() {
                       </div>
                     </Link>
                   </div>
-                  <span className="hidden sm:inline-flex items-center gap-1 rounded-full
-                    bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-600">
-                    <Sparkles className="h-3 w-3" /> Matched
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="hidden sm:inline-flex items-center gap-1 rounded-full
+                      bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-600">
+                      <Sparkles className="h-3 w-3" /> Matched
+                    </span>
+                    <button
+                      type="button"
+                      onClick={closeChat}
+                      aria-label="Close chat"
+                      title="Close chat (Esc)"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full
+                        border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-gray-700
+                        transition-colors cursor-pointer"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Error banner */}
@@ -822,9 +862,9 @@ export function InboxClient() {
               </>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-                <MessageCircleHeart className="mb-3 h-10 w-10 text-rose-300" />
-                <p className="text-sm font-medium text-gray-700">Select a match to start chatting</p>
-                <p className="text-xs text-gray-400 mt-1">Only mutual matches can message each other.</p>
+                <MessageCircleHeart className="mb-4 h-14 w-14 text-gray-300" strokeWidth={1.5} />
+                <p className="text-lg font-semibold text-gray-800">Your Messages</p>
+                <p className="mt-1 text-sm text-gray-400">Select a match from the left to start chatting.</p>
               </div>
             )}
           </section>
