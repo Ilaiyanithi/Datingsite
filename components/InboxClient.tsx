@@ -3,6 +3,7 @@
 import {
   useEffect, useRef, useState, useCallback, type FormEvent,
 } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft, Heart, MessageCircleHeart, Search, Send, Sparkles, Loader2, AlertCircle,
@@ -551,19 +552,27 @@ export function InboxClient() {
                     >
                       <ArrowLeft className="h-5 w-5" />
                     </button>
-                    <UserAvatar user={selectedUser} size="sm" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="truncate text-sm font-semibold text-gray-900 sm:text-base">
-                          {selectedUser.name}, {selectedUser.age}
-                        </h2>
-                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5
-                          text-[10px] font-medium ${STATUS_BADGE[selectedUser.relationship_status]}`}>
-                          {selectedUser.relationship_status}
-                        </span>
+                    <Link
+                      href={`/profile/${selectedUser.id}`}
+                      className="group flex min-w-0 items-center gap-3 cursor-pointer"
+                      aria-label={`View ${selectedUser.name}'s profile`}
+                    >
+                      <div className="shrink-0 rounded-full transition-shadow group-hover:ring-2 group-hover:ring-rose-300">
+                        <UserAvatar user={selectedUser} size="sm" />
                       </div>
-                      <p className="text-xs text-gray-400">{selectedUser.city}</p>
-                    </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="truncate text-sm font-semibold text-gray-900 group-hover:text-rose-600 group-hover:underline sm:text-base">
+                            {selectedUser.name}, {selectedUser.age}
+                          </h2>
+                          <span className={`inline-flex items-center rounded-full border px-2 py-0.5
+                            text-[10px] font-medium ${STATUS_BADGE[selectedUser.relationship_status]}`}>
+                            {selectedUser.relationship_status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-400">{selectedUser.city}</p>
+                      </div>
+                    </Link>
                   </div>
                   <span className="hidden sm:inline-flex items-center gap-1 rounded-full
                     bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-600">
