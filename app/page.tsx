@@ -285,15 +285,15 @@ export default function HomePage() {
               <Smartphone size={20} />
             </div>
             <div>
-              <p className="text-sm font-bold text-gray-900">Get the Sparks Android App</p>
+              <p className="text-sm font-bold text-gray-900">Get the Laya Android App</p>
               <p className="text-xs text-gray-500">
                 Install on your phone — fullscreen, faster, no browser needed.
               </p>
             </div>
           </div>
           <a
-            href="/sparks.apk"
-            download="Sparks-App.apk"
+            href="/Laya.apk"
+            download="Laya.apk"
             className="inline-flex w-full items-center justify-center gap-2 rounded-full
               bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm
               transition-colors hover:bg-rose-600 active:scale-[0.98] sm:w-auto"
