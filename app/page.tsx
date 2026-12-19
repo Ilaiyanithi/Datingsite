@@ -187,17 +187,21 @@ export default function HomePage() {
 
   const fetchProfiles = useCallback(async (uid: string) => {
     setLoading(true);
-    // 1. Query matches table for all already-matched rows involving currentUser
+    // 1. Query matches for every matched row involving me — BOTH directions.
+    //    Ordered oldest-first so the canonical row of each pair is resolved
+    //    identically for both users (same logic as the inbox).
     const { data: matchedRows, error: matchErr } = await supabase
       .from("matches")
-      .select("sender_id,receiver_id")
+      .select("id,sender_id,receiver_id,created_at")
       .eq("status", "matched")
-      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`);
+      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
     if (matchErr) {
       setPageError(`Failed to load matches: ${matchErr.message}`);
     }
 
-    // 2. Extract otherUserIds from matched rows
+    // 2. Deduplicate by the OTHER user's id — first (oldest) row wins.
     const matchedUserIds = new Set<string>();
     for (const row of matchedRows ?? []) {
       const otherId = row.sender_id === uid ? row.receiver_id : row.sender_id;

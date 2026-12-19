@@ -244,21 +244,25 @@ function MatchInner() {
   const loadAll = useCallback(async (uid: string) => {
     setLoading(true);
 
-    // 1. First query matches table for all rows where status = 'matched' and (sender_id = uid OR receiver_id = uid)
+    // 1. Every matched row involving me — BOTH directions, oldest first, so the
+    //    canonical row per pair is the same one the inbox resolves.
     const { data: matchedRows, error: matchedErr } = await supabase
       .from("matches")
-      .select("id,sender_id,receiver_id,status")
+      .select("id,sender_id,receiver_id,status,created_at")
       .eq("status", "matched")
-      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`);
+      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
     if (matchedErr) {
       setPageError(`Failed to load matches: ${matchedErr.message}`);
     }
 
-    // 2. Extract otherUserIds from those matched rows
-    const matchedIds = new Map<string, string>(); // otherUserId → matchId
+    // 2. Deduplicate by the OTHER user's id — first (oldest) row wins, so
+    //    both users of a pair land on the exact same canonical match_id.
+    const matchedIds = new Map<string, string>(); // otherUserId → canonical matchId
     for (const row of matchedRows ?? []) {
       const otherUserId = row.sender_id === uid ? row.receiver_id : row.sender_id;
-      if (otherUserId) {
+      if (otherUserId && !matchedIds.has(otherUserId as string)) {
         matchedIds.set(otherUserId as string, row.id as string);
       }
     }
@@ -266,8 +270,10 @@ function MatchInner() {
     // 3. Load profiles and remaining match rows in parallel
     const [{ data: allProfiles }, { data: sentRows }, { data: receivedRows }] = await Promise.all([
       supabase.from("profiles").select("id,name,age,city,relationship_status,bio,avatar_url").neq("id",uid),
-      supabase.from("matches").select("sender_id,receiver_id,status,id").eq("sender_id",uid),
-      supabase.from("matches").select("sender_id,receiver_id,status,id").eq("receiver_id",uid),
+      supabase.from("matches").select("sender_id,receiver_id,status,id,created_at").eq("sender_id",uid)
+        .order("created_at", { ascending: true }).order("id", { ascending: true }),
+      supabase.from("matches").select("sender_id,receiver_id,status,id,created_at").eq("receiver_id",uid)
+        .order("created_at", { ascending: true }).order("id", { ascending: true }),
     ]);
 
     const profiles = (allProfiles as Profile[]) ?? [];
@@ -276,9 +282,12 @@ function MatchInner() {
 
     // IDs I already interacted with (sent any request)
     const sentToIds  = new Set(sent.map(r=>r.receiver_id as string));
-    // IDs of people who sent me pending requests
+    // IDs of people who sent me pending requests (keep-first → canonical row)
     const pendingFromIds = new Map<string, string>(); // senderId → matchId
-    received.filter(r=>r.status==="pending").forEach(r => pendingFromIds.set(r.sender_id as string, r.id as string));
+    received.filter(r=>r.status==="pending").forEach(r => {
+      const sid = r.sender_id as string;
+      if (!pendingFromIds.has(sid)) pendingFromIds.set(sid, r.id as string);
+    });
 
     const profileMap = new Map(profiles.map(p=>[p.id, p]));
 
@@ -400,9 +409,14 @@ function MatchInner() {
   }
 
   async function handleDecline(req: MatchRequest) {
-    const { error } = await supabase.from("matches").update({ status:"declined" }).eq("id", req.matchId);
+    // Decline EVERY row of the pair (either direction) so a duplicate row
+    // cannot keep the request alive.
+    const { error } = await supabase
+      .from("matches")
+      .update({ status:"declined" })
+      .or(`and(sender_id.eq.${meId},receiver_id.eq.${req.profile.id}),and(sender_id.eq.${req.profile.id},receiver_id.eq.${meId})`);
     if (error) { setPageError(`Decline failed: ${error.message}`); return; }
-    setRequests(prev => prev.filter(r => r.matchId !== req.matchId));
+    setRequests(prev => prev.filter(r => r.profile.id !== req.profile.id));
   }
 
   // ── Render ────────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 
 // ─── Exact Supabase column names ──────────────────────────────────────────────
 // profiles      : id, name, age, city, bio, avatar_url, relationship_status
-// matches       : id, sender_id, receiver_id, status
+// matches       : id, sender_id, receiver_id, status, created_at
 // notifications : id, user_id, text, is_read, created_at
 // messages      : id, match_id, sender_id, content, created_at
 
@@ -36,39 +36,72 @@ async function insertNotif(userId: string, text: string) {
   if (error) dbErr("notifications.insert", error);
 }
 
-// ─── Insert a match row safely (insert, ignore duplicate) ────────────────────
-// Works even if the table has NO unique constraint on (sender_id, receiver_id).
+// ─── Pair helpers ────────────────────────────────────────────────────────────
+// A "pair" is two users regardless of who sent the request. A pair must map to
+// exactly ONE canonical matches row — never two rows in opposite directions.
 
-async function insertMatchRow(
+interface MatchRow {
+  id: string;
+  sender_id: string;
+  receiver_id: string;
+  status: string;
+  created_at: string | null;
+}
+
+function pairFilter(a: string, b: string): string {
+  // Matches rows in EITHER direction between the two users.
+  return `and(sender_id.eq.${a},receiver_id.eq.${b}),and(sender_id.eq.${b},receiver_id.eq.${a})`;
+}
+
+async function fetchPairRows(a: string, b: string): Promise<MatchRow[]> {
+  const { data, error } = await supabase
+    .from("matches")
+    .select("id,sender_id,receiver_id,status,created_at")
+    .or(pairFilter(a, b))
+    // Oldest row first — this is the canonical row for the pair.
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) dbErr("matches.select (pair)", error);
+  return (data as MatchRow[]) ?? [];
+}
+
+/** Flip every row belonging to the pair to `status` (never inserts a new row). */
+async function setPairStatus(rows: MatchRow[], status: string): Promise<void> {
+  const ids = rows.map(r => r.id);
+  for (const id of ids) {
+    const { error } = await supabase
+      .from("matches")
+      .update({ status })
+      .eq("id", id);
+    if (error) dbErr("matches.update (pair status)", error);
+  }
+}
+
+/**
+ * Create-or-activate the single row for a pair.
+ * Checks BOTH directions; if any row exists (either direction) it is UPDATED
+ * and its id returned. A new row is inserted only when the pair has none.
+ */
+async function upsertMatchRow(
   senderId: string,
   receiverId: string,
   status: string,
-): Promise<string | null> {
-  // Check if a row already exists in this direction
-  const { data: existing } = await supabase
-    .from("matches")
-    .select("id")
-    .eq("sender_id", senderId)
-    .eq("receiver_id", receiverId)
-    .maybeSingle();
+): Promise<string> {
+  const rows = await fetchPairRows(senderId, receiverId);
 
-  if (existing) {
-    // Row exists — just update status
-    await supabase
-      .from("matches")
-      .update({ status })
-      .eq("id", existing.id);
-    return existing.id;
+  if (rows.length > 0) {
+    // Canonical row = oldest row of the pair. Keep duplicates in sync too.
+    await setPairStatus(rows, status);
+    return rows[0].id;
   }
 
-  // Insert fresh row
   const { data, error } = await supabase
     .from("matches")
     .insert({ sender_id: senderId, receiver_id: receiverId, status })
     .select("id")
     .single();
   if (error) dbErr("matches.insert", error);
-  return data?.id ?? null;
+  return (data?.id as string) ?? "";
 }
 
 // ─── Main match flow ──────────────────────────────────────────────────────────
@@ -81,42 +114,39 @@ export async function runMatchFlow(
 ): Promise<MatchResult> {
   await ensureProfile(senderId);
 
-  // Check if receiver already sent us a pending or matched request
-  const { data: reverse, error: chkErr } = await supabase
-    .from("matches")
-    .select("id, status")
-    .eq("sender_id", receiverId)
-    .eq("receiver_id", senderId)
-    .maybeSingle();
-  if (chkErr) dbErr("matches.select (reverse)", chkErr);
+  const rows = await fetchPairRows(senderId, receiverId);
+  const canonicalId = rows.length > 0 ? rows[0].id : null;
 
-  if (reverse) {
-    // ── CASE 2: mutual match ──────────────────────────────────────────────
-    // Update existing reverse row to matched
-    const { error: upErr } = await supabase
-      .from("matches")
-      .update({ status: "matched" })
-      .eq("id", reverse.id);
-    if (upErr) dbErr("matches.update (reverse→matched)", upErr);
+  const alreadyMatched = rows.some(r => r.status === "matched");
+  const reversePending = rows.some(
+    r => r.sender_id === receiverId && r.receiver_id === senderId && r.status === "pending",
+  );
 
-    // Ensure our direction row also exists and is matched
-    await insertMatchRow(senderId, receiverId, "matched");
+  if (alreadyMatched || reversePending) {
+    // ── MUTUAL: the pair already shares a row — update it, never insert ──
+    const isNewMutual = !alreadyMatched;
 
-    // Mutual notifications
-    await insertNotif(senderId,  `It's a match! You and ${receiverName} can now message each other.`);
-    await insertNotif(receiverId, `It's a match! You and ${senderName} can now message each other.`);
+    // Flip every existing row of the pair (canonical + any legacy duplicates)
+    // to matched so neither user sees a stale pending request.
+    await setPairStatus(rows, "matched");
 
-    return { case: "mutual", matchId: reverse.id };
+    if (isNewMutual) {
+      await insertNotif(senderId,  `It's a match! You and ${receiverName} can now message each other.`);
+      await insertNotif(receiverId, `It's a match! You and ${senderName} can now message each other.`);
+    }
 
-  } else {
-    // ── CASE 1: first request ─────────────────────────────────────────────
-    const matchId = await insertMatchRow(senderId, receiverId, "pending");
+    return { case: "mutual", matchId: canonicalId as string };
 
-    // Notify receiver
-    await insertNotif(receiverId, `${senderName} sent you a match request!`);
-
-    return { case: "sent", matchId: matchId ?? "" };
   }
+
+  // ── FIRST REQUEST (or re-request after decline) for this pair ──────────
+  // If any row for the pair exists (either direction, e.g. previously
+  // declined), it is re-activated. No second row is ever inserted.
+  const matchId = await upsertMatchRow(senderId, receiverId, "pending");
+
+  await insertNotif(receiverId, `${senderName} sent you a match request!`);
+
+  return { case: "sent", matchId };
 }
 
 // ─── Accept a pending request ─────────────────────────────────────────────────
@@ -128,19 +158,27 @@ export async function acceptMatchRequest(
   requesterId: string,
   requesterName: string,
 ): Promise<string> {
-  // Mark original row matched
-  const { error: upErr } = await supabase
-    .from("matches")
-    .update({ status: "matched" })
-    .eq("id", matchId);
-  if (upErr) dbErr("matches.update (accept)", upErr);
+  // The pending row may be any row of the pair — resolve the canonical one.
+  const rows = await fetchPairRows(acceptorId, requesterId);
 
-  // Ensure reverse direction row
-  await insertMatchRow(acceptorId, requesterId, "matched");
+  if (rows.length === 0) {
+    // Defensive: the pending row vanished between load and accept.
+    const { error } = await supabase
+      .from("matches")
+      .update({ status: "matched" })
+      .eq("id", matchId);
+    if (error) dbErr("matches.update (accept)", error);
+    await insertNotif(acceptorId,  `It's a match! You and ${requesterName} can now message each other.`);
+    await insertNotif(requesterId, `${acceptorName} accepted your request! You can now message each other.`);
+    return matchId;
+  }
 
-  // Mutual notifications
+  // Mark EVERY row of the pair matched — no second row is ever inserted.
+  await setPairStatus(rows, "matched");
+
   await insertNotif(acceptorId,  `It's a match! You and ${requesterName} can now message each other.`);
   await insertNotif(requesterId, `${acceptorName} accepted your request! You can now message each other.`);
 
-  return matchId;
+  // Canonical id = oldest row of the pair, identical for both users.
+  return rows[0].id;
 }
