@@ -1,7 +1,18 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl  = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const rawUrl  = (process.env.NEXT_PUBLIC_SUPABASE_URL  ?? "").trim();
+const rawAnon = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim();
+
+// An env var that is undefined, empty, whitespace-only, or not a parseable URL
+// counts as missing. `?? ""` alone is not enough because .env.local can define
+// an EMPTY value (`NEXT_PUBLIC_SUPABASE_URL=`), which previously slipped
+// through as "" and still made createClient throw "supabaseUrl is required".
+let supabaseUrl: string | null = rawUrl.length > 0 ? rawUrl : null;
+if (supabaseUrl) {
+  try { new URL(supabaseUrl); }
+  catch { supabaseUrl = null; }
+}
+const supabaseAnon = rawAnon.length > 0 ? rawAnon : null;
 
 /** True when both public Supabase env vars are present in .env.local. */
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnon);

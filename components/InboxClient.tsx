@@ -30,6 +30,9 @@ interface MatchedUser {
   relationship_status: RelStatus;
   avatar_url: string | null;
   unreadCount: number;
+  lastMessageAt: string;        // latest message time, or the match's created_at
+  lastMessageText: string | null;
+  lastMessageFromMe: boolean;
 }
 
 interface ChatMessage {
@@ -64,6 +67,27 @@ const getInits = (name: string) =>
 
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+/** WhatsApp-style sidebar timestamp: time today, "Yesterday", weekday, or date. */
+function fmtListTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  if (now.getTime() - d.getTime() < 7 * 86400000) {
+    return d.toLocaleDateString([], { weekday: "short" });
+  }
+  return d.toLocaleDateString([], { month: "numeric", day: "numeric", year: "2-digit" });
+}
+
+/** Newest activity first — chats with the most recent message sit on top. */
+const byRecentActivity = (a: MatchedUser, b: MatchedUser) =>
+  new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime();
 
 const avatarGrad = (name: string) => GRADS[name.length % GRADS.length];
 
@@ -108,6 +132,7 @@ export function InboxClient() {
   const [searchQuery,    setSearchQuery]    = useState("");
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [loadingList,    setLoadingList]    = useState(true);
+  const [threadIds,      setThreadIds]      = useState<string[]>([]); // every matched row id involving me
   const [loadingMsgs,    setLoadingMsgs]    = useState(false);
   const [sendError,      setSendError]      = useState<string | null>(null);
 
@@ -115,6 +140,7 @@ export function InboxClient() {
   const meIdRef              = useRef("");
   const myNameRef            = useRef("");
   const matchesRef           = useRef<MatchedUser[]>([]);
+  const selectedIdRef        = useRef<string | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const realtimeRef          = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
@@ -122,6 +148,7 @@ export function InboxClient() {
   useEffect(() => { meIdRef.current    = meId;    }, [meId]);
   useEffect(() => { myNameRef.current  = myName;  }, [myName]);
   useEffect(() => { matchesRef.current = matches; }, [matches]);
+  useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
 
   const totalUnread = matches.reduce((s, m) => s + m.unreadCount, 0);
 
@@ -143,25 +170,29 @@ export function InboxClient() {
     if (matchErr) console.error("matches.select:", matchErr.message);
 
     // Deduplicate by the OTHER user's id, keeping the oldest row per pair.
-    // pairRows: otherUserId → all matched row ids for that pair (canonical first).
-    const pairRows = new Map<string, string[]>();
+    // pairRows: otherUserId → { ids: every row id of the pair (canonical first),
+    //                           createdAt: canonical row's timestamp (fallback
+    //                           activity time for chats with no messages yet) }.
+    const pairRows = new Map<string, { ids: string[]; createdAt: string }>();
     for (const row of matchRows ?? []) {
       const otherUserId = (row.sender_id === uid ? row.receiver_id : row.sender_id) as string;
       if (!otherUserId) continue;
-      const ids = pairRows.get(otherUserId);
-      if (ids) {
+      const entry = pairRows.get(otherUserId);
+      if (entry) {
         // Legacy duplicate row for the same pair — keep it so historical
         // messages attached to it are still shown, canonical stays first.
-        if (!ids.includes(row.id as string)) ids.push(row.id as string);
+        if (!entry.ids.includes(row.id as string)) entry.ids.push(row.id as string);
       } else {
-        pairRows.set(otherUserId, [row.id as string]);
+        pairRows.set(otherUserId, { ids: [row.id as string], createdAt: row.created_at ?? new Date(0).toISOString() });
       }
     }
 
     const otherUserIds = [...pairRows.keys()];
+    const allThreadIds = [...new Set([...pairRows.values()].flatMap(e => e.ids))];
+    setThreadIds(allThreadIds);
     if (otherUserIds.length === 0) { setMatches([]); setLoadingList(false); return []; }
 
-    const [{ data: profileRows }, { data: unreadRows }] = await Promise.all([
+    const [{ data: profileRows }, { data: unreadRows }, { data: lastMsgRows }] = await Promise.all([
       supabase
         .from("profiles")
         .select("id,name,age,city,relationship_status,avatar_url")
@@ -171,15 +202,21 @@ export function InboxClient() {
       supabase
         .from("messages")
         .select("match_id")
-        .in("match_id", [...new Set([...pairRows.values()].flat())])
+        .in("match_id", allThreadIds)
         .neq("sender_id", uid)
         .eq("is_read", false),
+      // Latest message per thread (newest first) → sidebar ordering + preview.
+      supabase
+        .from("messages")
+        .select("match_id,sender_id,content,created_at")
+        .in("match_id", allThreadIds)
+        .order("created_at", { ascending: false }),
     ]);
 
     // match_id → otherUserId, so unread rows roll up per pair.
     const matchIdToPair = new Map<string, string>();
-    for (const [pid, ids] of pairRows) {
-      for (const mid of ids) matchIdToPair.set(mid, pid);
+    for (const [pid, entry] of pairRows) {
+      for (const mid of entry.ids) matchIdToPair.set(mid, pid);
     }
     const unreadByPair: Record<string, number> = {};
     (unreadRows ?? []).forEach(r => {
@@ -188,26 +225,112 @@ export function InboxClient() {
       unreadByPair[pid] = (unreadByPair[pid] ?? 0) + 1;
     });
 
+    // First row per match_id in the desc-ordered result is that thread's newest message.
+    const lastByMatchId = new Map<string, { sender_id: string; content: string; created_at: string }>();
+    (lastMsgRows ?? []).forEach(r => {
+      const mid = r.match_id as string;
+      if (!lastByMatchId.has(mid)) {
+        lastByMatchId.set(mid, {
+          sender_id: r.sender_id as string,
+          content: r.content as string,
+          created_at: r.created_at as string,
+        });
+      }
+    });
+
+    // Roll the newest message of the pair into per-pair activity fields;
+    // pairs with no messages fall back to the match row's created_at.
+    const activityByPair = new Map<string, { at: string; text: string | null; fromMe: boolean }>();
+    for (const [pid, entry] of pairRows) {
+      let best: { sender_id: string; content: string; created_at: string } | null = null;
+      for (const mid of entry.ids) {
+        const cand = lastByMatchId.get(mid);
+        if (cand && (!best || new Date(cand.created_at).getTime() > new Date(best.created_at).getTime())) {
+          best = cand;
+        }
+      }
+      activityByPair.set(pid, best
+        ? { at: best.created_at, text: best.content, fromMe: best.sender_id === uid }
+        : { at: entry.createdAt, text: null, fromMe: false });
+    }
+
     const profileMap = new Map((profileRows ?? []).map(p => [p.id as string, p]));
     const list: MatchedUser[] = otherUserIds
       .map(pid => {
         const p = profileMap.get(pid);
         if (!p) return null;
-        const ids = pairRows.get(pid) as string[];
+        const entry  = pairRows.get(pid)!;
+        const act    = activityByPair.get(pid)!;
         return {
           ...(p as object),
           id: p.id as string,
-          matchId: ids[0],          // canonical (oldest) row for the pair
-          matchIds: ids,
+          matchId: entry.ids[0],        // canonical (oldest) row for the pair
+          matchIds: entry.ids,
           unreadCount: unreadByPair[pid] ?? 0,
+          lastMessageAt: act.at,
+          lastMessageText: act.text,
+          lastMessageFromMe: act.fromMe,
         } as MatchedUser;
       })
-      .filter((x): x is MatchedUser => x !== null);
+      .filter((x): x is MatchedUser => x !== null)
+      // Most recent activity first — chats messaged today sit above older ones.
+      .sort(byRecentActivity);
 
     setMatches(list);
     setLoadingList(false);
     return list;
   }, []);
+
+  // ── Live sidebar activity: bump a chat to the top on new activity ────────
+
+  /** Record new message activity for a pair and re-sort the sidebar instantly. */
+  const touchMatchActivity = useCallback((
+    matchId: string,
+    createdAt: string,
+    content: string,
+    fromMe: boolean,
+    incrementUnread = false,
+  ) => {
+    setMatches(prev => {
+      const idx = prev.findIndex(u => u.matchIds.includes(matchId));
+      if (idx === -1) return prev;
+      const chatIsOpen = prev[idx].id === selectedIdRef.current;
+      const updated: MatchedUser = {
+        ...prev[idx],
+        lastMessageAt: createdAt,
+        lastMessageText: content,
+        lastMessageFromMe: fromMe,
+        // Incoming message on a chat that is NOT open → live unread badge.
+        unreadCount: prev[idx].unreadCount + (incrementUnread && !chatIsOpen ? 1 : 0),
+      };
+      const next = prev.filter((_, i) => i !== idx);
+      next.unshift(updated);
+      return next.sort(byRecentActivity);
+    });
+  }, []);
+
+  // Watch INSERTs across ALL my threads (not just the open chat) so any
+  // incoming message bumps that chat to the top of the sidebar in real time.
+  useEffect(() => {
+    if (!meId || threadIds.length === 0) return;
+    const ch = supabase
+      .channel(`inbox-sidebar-${meId}`)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "messages",
+        filter: `match_id=in.(${threadIds.join(",")})`,
+      }, (payload) => {
+        const msg = payload.new as {
+          match_id: string; sender_id: string; content: string; created_at: string;
+        };
+        if (!msg?.match_id || !msg.created_at) return;
+        const fromMe = msg.sender_id === meIdRef.current;
+        touchMatchActivity(
+          msg.match_id, msg.created_at, msg.content ?? "", fromMe, !fromMe,
+        );
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [meId, threadIds, touchMatchActivity]);
 
   // ── On mount: boot ────────────────────────────────────────────────────────
 
@@ -427,6 +550,14 @@ export function InboxClient() {
             }
             return prev.map(m => (m.id === tempId ? realMsg : m));
           });
+          // Sent just now → this chat jumps to the top of the sidebar instantly
+          // (the global sidebar channel also fires; both write the same values).
+          touchMatchActivity(
+            matchedUser.matchId,
+            realMsg.created_at ?? new Date().toISOString(),
+            text,
+            true,
+          );
         }
       });
 
@@ -521,20 +652,29 @@ export function InboxClient() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`truncate text-sm ${user.unreadCount > 0 ? "font-bold text-gray-900" : "font-semibold text-gray-800"}`}>
+                        <span className={`min-w-0 truncate text-sm ${user.unreadCount > 0 ? "font-bold text-gray-900" : "font-semibold text-gray-800"}`}>
                           {user.name}
                         </span>
-                        {user.unreadCount > 0 && selectedId !== user.id && (
-                          <span className="inline-flex items-center justify-center min-w-5 h-5 rounded-full
-                            bg-rose-500 px-1.5 text-[10px] font-bold text-white flex-shrink-0">
-                            {user.unreadCount}
+                        <span className="flex flex-col items-end gap-1 flex-shrink-0">
+                          <span className="text-[10px] leading-none text-gray-400">
+                            {fmtListTime(user.lastMessageAt)}
                           </span>
-                        )}
+                          {user.unreadCount > 0 && selectedId !== user.id && (
+                            <span className="inline-flex items-center justify-center min-w-5 h-5 rounded-full
+                              bg-rose-500 px-1.5 text-[10px] font-bold text-white">
+                              {user.unreadCount}
+                            </span>
+                          )}
+                        </span>
                       </div>
                       <span className={`mt-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${STATUS_BADGE[user.relationship_status]}`}>
                         {user.relationship_status}
                       </span>
-                      <p className="mt-0.5 truncate text-xs text-gray-400">{user.city}</p>
+                      <p className="mt-0.5 truncate text-xs text-gray-400">
+                        {user.lastMessageText
+                          ? `${user.lastMessageFromMe ? "You: " : ""}${user.lastMessageText}`
+                          : user.city}
+                      </p>
                     </div>
                   </button>
                 ))
