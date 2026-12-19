@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { Suspense, useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Home, Heart, MessageCircle, User, LogOut } from "lucide-react";
@@ -213,7 +213,25 @@ export function AuthGuard() {
 
 // ─── Navbar ───────────────────────────────────────────────────────────────────
 
-export default function Navbar({
+/**
+ * URL data (`usePathname`) must be consumed inside a <Suspense> boundary on
+ * dynamic routes (e.g. /profile/[id]) or the production build fails with
+ * "Next.js encountered URL data usePathname() in a Client Component outside
+ * of <Suspense>". The default export wraps the real content in Suspense so
+ * every page mounting the navbar is covered.
+ */
+export default function Navbar(props: {
+  notifCount?: number;
+  inboxUnread?: number;
+}) {
+  return (
+    <Suspense fallback={<div className="h-16 bg-white border-b border-gray-100" />}>
+      <NavbarContent {...props} />
+    </Suspense>
+  );
+}
+
+function NavbarContent({
   notifCount = 0,     // legacy prop — still accepted but badges come from live hook
   inboxUnread,        // passed from InboxClient for exact count
 }: {
