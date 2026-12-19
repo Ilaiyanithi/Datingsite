@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff, Heart, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Heart, Loader2, Smartphone, Download } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import FyvorexBadge from "@/components/FyvorexBadge";
 
@@ -150,6 +150,27 @@ export default function LoginPage() {
             Sign up
           </Link>
         </p>
+
+        {/* Android app download showcase */}
+        <div className="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-pink-100
+          bg-white/70 p-4 text-center sm:flex-row sm:text-left">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm">
+            <Smartphone size={20} />
+          </div>
+          <div className="flex-1">
+            <p className="text-sm font-bold text-gray-900">Get the Sparks Android App</p>
+            <p className="text-xs text-gray-500">Fuller screen, faster chats, always at hand.</p>
+          </div>
+          <a
+            href="/sparks.apk"
+            download="Sparks-App.apk"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full
+              bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm
+              transition-colors hover:bg-rose-600 active:scale-[0.98] sm:w-auto"
+          >
+            <Download size={16} /> Download APK
+          </a>
+        </div>
 
         {/* Developer credit */}
         <div className="mt-6">

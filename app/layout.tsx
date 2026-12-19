@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { UserProvider } from "./components/UserContext";
@@ -17,6 +17,13 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Laya — Find Your Vibe",
   description: "A modern dating app for every kind of relationship.",
+  manifest: "/manifest.json",
+};
+
+// themeColor lives in the viewport export — Next moves it to the
+// <meta name="theme-color"> tag that PWABuilder and Android browsers read.
+export const viewport: Viewport = {
+  themeColor: "#ec4899",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
