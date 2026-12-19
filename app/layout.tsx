@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Sparks — Find Your Vibe",
+  title: "Laya — Find Your Vibe",
   description: "A modern dating app for every kind of relationship.",
 };
 

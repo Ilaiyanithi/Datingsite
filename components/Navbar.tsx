@@ -243,7 +243,7 @@ export default function Navbar({
           {/* Logo */}
           <Link href="/" prefetch={true} className="flex items-center gap-2 flex-shrink-0">
             <span className="text-2xl">💘</span>
-            <span className="text-xl font-extrabold tracking-tight text-rose-500">Sparks</span>
+            <span className="text-xl font-extrabold tracking-tight text-rose-500">Laya</span>
           </Link>
 
           {/* Nav links with badges */}
@@ -315,7 +315,7 @@ export default function Navbar({
         <div className="flex items-center justify-between px-4 py-3">
           <Link href="/" prefetch={true} className="flex items-center gap-2">
             <span className="text-2xl">💘</span>
-            <span className="text-xl font-extrabold tracking-tight text-rose-500">Sparks</span>
+            <span className="text-xl font-extrabold tracking-tight text-rose-500">Laya</span>
           </Link>
           <div className="flex items-center gap-1">
             <Link

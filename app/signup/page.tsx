@@ -126,7 +126,7 @@ export default function SignupPage() {
           <div className="w-16 h-16 rounded-2xl bg-rose-500 flex items-center justify-center shadow-lg mb-3">
             <Heart size={32} className="text-white" fill="white" />
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Sparks</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Laya</h1>
           <p className="mt-1 text-sm text-gray-500">Create your account and start connecting</p>
         </div>
 
