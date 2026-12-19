@@ -14,11 +14,11 @@ const inputCls =
 export default function LoginPage() {
   const router = useRouter();
 
-  const [email,    setEmail]    = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPw,   setShowPw]   = useState(false);
-  const [loading,  setLoading]  = useState(false);
-  const [error,    setError]    = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   // If already logged in, bounce to home
   useEffect(() => {
@@ -31,13 +31,13 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
 
-    if (!email.trim())    return setError("Email is required.");
-    if (!password)        return setError("Password is required.");
+    if (!email.trim()) return setError("Email is required.");
+    if (!password) return setError("Password is required.");
 
     setLoading(true);
 
     const { error: authError } = await supabase.auth.signInWithPassword({
-      email:    email.trim().toLowerCase(),
+      email: email.trim().toLowerCase(),
       password,
     });
 

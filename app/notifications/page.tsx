@@ -50,11 +50,11 @@ function notifMeta(text: string): {
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
-  const mins  = Math.floor(diff / 60000);
+  const mins = Math.floor(diff / 60000);
   const hours = Math.floor(diff / 3600000);
-  const days  = Math.floor(diff / 86400000);
-  if (mins  <  1) return "Just now";
-  if (mins  < 60) return `${mins}m ago`;
+  const days = Math.floor(diff / 86400000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
   if (hours < 24) return `${hours}h ago`;
   return `${days}d ago`;
 }
@@ -105,7 +105,7 @@ function NotifRow({
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const [notifs,  setNotifs]  = useState<Notification[]>([]);
+  const [notifs, setNotifs] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
@@ -114,17 +114,17 @@ export default function NotificationsPage() {
   const loadNotifs = useCallback(async () => {
     setLoading(true);
     try {
-    const user = await getCurrentUser();
-    if (!user) { setNotifs([]); return; }
+      const user = await getCurrentUser();
+      if (!user) { setNotifs([]); return; }
 
-    const { data, error } = await supabase
-      .from("notifications")
-      .select("id, text, is_read, created_at")   // exact columns only
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+      const { data, error } = await supabase
+        .from("notifications")
+        .select("id, text, is_read, created_at")   // exact columns only
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
 
-    if (error) console.error("notifications.select:", error.message);
-    setNotifs((data as Notification[]) ?? []);
+      if (error) console.error("notifications.select:", error.message);
+      setNotifs((data as Notification[]) ?? []);
     } catch (e) {
       console.warn("[Notifications] load failed:", (e as Error).message);
       setNotifs([]);
@@ -183,8 +183,8 @@ export default function NotificationsPage() {
   // ── Derived ─────────────────────────────────────────────────────────────
 
   const unreadCount = notifs.filter((n) => !n.is_read).length;
-  const unread      = notifs.filter((n) => !n.is_read);
-  const read        = notifs.filter((n) =>  n.is_read);
+  const unread = notifs.filter((n) => !n.is_read);
+  const read = notifs.filter((n) => n.is_read);
 
   // ── Actions ─────────────────────────────────────────────────────────────
 

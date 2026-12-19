@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl  = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 /** True when both public Supabase env vars are present in .env.local. */
@@ -19,7 +19,7 @@ if (!isSupabaseConfigured && typeof window !== "undefined") {
 // root layout, the whole app failed to render. With placeholders the UI boots
 // and each data call fails soft instead (see getCurrentUser below).
 export const supabase: SupabaseClient = createClient(
-  supabaseUrl  ?? "https://placeholder.supabase.co",
+  supabaseUrl ?? "https://placeholder.supabase.co",
   supabaseAnon ?? "public-placeholder-anon-key",
 );
 
