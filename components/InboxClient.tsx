@@ -8,7 +8,7 @@ import {
   ArrowLeft, Heart, MessageCircleHeart, Search, Send, Sparkles, Loader2, AlertCircle,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 // messages : id, match_id, sender_id, content, is_read, created_at
@@ -210,29 +210,38 @@ export function InboxClient() {
   // ── On mount: boot ────────────────────────────────────────────────────────
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return;
-      setMeId(user.id);
-      meIdRef.current = user.id;
+    void (async () => {
+      try {
+        const user = await getCurrentUser();
+        if (!user) { setLoadingList(false); return; }
+        setMeId(user.id);
+        meIdRef.current = user.id;
 
-      const { data: me } = await supabase
-        .from("profiles").select("name").eq("id", user.id).single();
-      const name = me?.name ?? "Someone";
-      setMyName(name);
-      myNameRef.current = name;
+        const { data: me } = await supabase
+          .from("profiles").select("name").eq("id", user.id).single();
+        const name = me?.name ?? "Someone";
+        setMyName(name);
+        myNameRef.current = name;
 
-      const list = await loadMatches(user.id);
+        const list = await loadMatches(user.id);
 
-      const matchIdParam = searchParams.get("matchId");
-      if (matchIdParam) {
-        // Accept any row id of the pair (e.g. a legacy duplicate id passed
-        // via a deep link) — the canonical thread is still opened.
-        const target = list.find(u => u.matchIds.includes(matchIdParam) || u.matchId === matchIdParam);
-        if (target) { setSelectedId(target.id); setMobileChatOpen(true); }
-      } else if (list.length > 0) {
-        setSelectedId(list[0].id);
+        const matchIdParam = searchParams.get("matchId");
+        if (matchIdParam) {
+          // Accept any row id of the pair (e.g. a legacy duplicate id passed
+          // via a deep link) — the canonical thread is still opened.
+          const target = list.find(u => u.matchIds.includes(matchIdParam) || u.matchId === matchIdParam);
+          if (target) { setSelectedId(target.id); setMobileChatOpen(true); }
+        } else if (list.length > 0) {
+          setSelectedId(list[0].id);
+        }
+      } catch (e) {
+        // Missing/invalid Supabase config or a failed request — show the
+        // empty inbox instead of crashing the layout.
+        console.warn("[Inbox] boot failed:", (e as Error).message);
+        setMatches([]);
+        setLoadingList(false);
       }
-    });
+    })();
   // loadMatches and searchParams are stable — intentionally only run on mount
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

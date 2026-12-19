@@ -8,7 +8,7 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -41,21 +41,26 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
   const refreshProfile = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setProfile(null); return; }
+    try {
+      const user = await getCurrentUser();
+      if (!user) { setProfile(null); return; }
 
-    const { data } = await supabase
-      .from("profiles")
-      .select("id, name, avatar_url")
-      .eq("id", user.id)
-      .single();
+      const { data } = await supabase
+        .from("profiles")
+        .select("id, name, avatar_url")
+        .eq("id", user.id)
+        .single();
 
-    if (data) {
-      setProfile({ id: data.id, name: data.name ?? "", avatar_url: data.avatar_url ?? null });
-    } else {
-      // Profile row doesn't exist yet — seed with email prefix so navbar has something
-      const emailPrefix = user.email?.split("@")[0] ?? "You";
-      setProfile({ id: user.id, name: emailPrefix, avatar_url: null });
+      if (data) {
+        setProfile({ id: data.id, name: data.name ?? "", avatar_url: data.avatar_url ?? null });
+      } else {
+        // Profile row doesn't exist yet — seed with email prefix so navbar has something
+        const emailPrefix = user.email?.split("@")[0] ?? "You";
+        setProfile({ id: user.id, name: emailPrefix, avatar_url: null });
+      }
+    } catch {
+      // Missing/invalid Supabase config or failed request — render logged-out.
+      setProfile(null);
     }
   }, []);
 

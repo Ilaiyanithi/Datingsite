@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, MessageCircle, Bell, CheckCheck, Loader2, UserPlus } from "lucide-react";
 import SparksNav, { AuthGuard } from "../components/SparksNav";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 // Exact schema: notifications(id, user_id, text, is_read, created_at)
@@ -113,8 +113,9 @@ export default function NotificationsPage() {
 
   const loadNotifs = useCallback(async () => {
     setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setLoading(false); return; }
+    try {
+    const user = await getCurrentUser();
+    if (!user) { setNotifs([]); return; }
 
     const { data, error } = await supabase
       .from("notifications")
@@ -124,7 +125,12 @@ export default function NotificationsPage() {
 
     if (error) console.error("notifications.select:", error.message);
     setNotifs((data as Notification[]) ?? []);
-    setLoading(false);
+    } catch (e) {
+      console.warn("[Notifications] load failed:", (e as Error).message);
+      setNotifs([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { loadNotifs(); }, [loadNotifs]);
@@ -135,7 +141,7 @@ export default function NotificationsPage() {
   useEffect(() => {
     let cancelled = false;
 
-    supabase.auth.getUser().then(({ data: { user } }) => {
+    void getCurrentUser().then(user => {
       if (!user || cancelled) return;
       const uid = user.id;
 
@@ -188,7 +194,7 @@ export default function NotificationsPage() {
   }
 
   async function markAllRead() {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     if (!user) return;
     setNotifs((prev) => prev.map((n) => ({ ...n, is_read: true })));
     await supabase.from("notifications").update({ is_read: true }).eq("user_id", user.id);

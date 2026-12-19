@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Home, Heart, MessageCircle, User, LogOut } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 import { useUserContext } from "@/app/components/UserContext";
 
 // ─── Nav link definitions ─────────────────────────────────────────────────────
@@ -45,7 +45,7 @@ function useLiveBadges(externalInboxUnread?: number) {
 
     async function fetchCounts(userId: string) {
       uid = userId;
-
+      try {
       // Unread messages sent to me across all my matched threads
       // Only run if no external value is being passed
       if (externalInboxUnread === undefined) {
@@ -118,9 +118,12 @@ function useLiveBadges(externalInboxUnread?: number) {
         });
       notifCh.subscribe();
       notifChRef.current = notifCh;
+      } catch {
+        // Unconfigured Supabase or failed request — badges simply stay at 0.
+      }
     }
 
-    supabase.auth.getUser().then(({ data: { user } }) => {
+    void getCurrentUser().then(user => {
       if (user) fetchCounts(user.id);
     });
 

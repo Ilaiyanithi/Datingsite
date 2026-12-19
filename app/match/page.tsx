@@ -7,7 +7,7 @@ import {
   Sparkles, Loader2, Send, UserCheck, UserX, Clock,
 } from "lucide-react";
 import SparksNav, { AuthGuard } from "../components/SparksNav";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 import { runMatchFlow, acceptMatchRequest } from "@/lib/matchFlow";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -243,6 +243,7 @@ function MatchInner() {
 
   const loadAll = useCallback(async (uid: string) => {
     setLoading(true);
+    try {
 
     // 1. Every matched row involving me — BOTH directions, oldest first, so the
     //    canonical row per pair is the same one the inbox resolves.
@@ -314,17 +315,27 @@ function MatchInner() {
       if (prof) mms.push({ matchId: mid, profile: prof });
     }
     setMyMatches(mms);
-    setLoading(false);
+    } catch (e) {
+      setPageError(`Could not load matches: ${(e as Error).message}`);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return;
-      setMeId(user.id);
-      const { data: me } = await supabase.from("profiles").select("name,avatar_url").eq("id",user.id).single();
-      if (me) { setMyName(me.name??""); setMyAvatarUrl(me.avatar_url); }
-      loadAll(user.id);
-    });
+    void (async () => {
+      try {
+        const user = await getCurrentUser();
+        if (!user) { setLoading(false); return; }
+        setMeId(user.id);
+        const { data: me } = await supabase.from("profiles").select("name,avatar_url").eq("id",user.id).single();
+        if (me) { setMyName(me.name??""); setMyAvatarUrl(me.avatar_url); }
+        loadAll(user.id);
+      } catch (e) {
+        setPageError(`Could not load your profile: ${(e as Error).message}`);
+        setLoading(false);
+      }
+    })();
   }, [loadAll]);
 
   // ── Real-time: watch for new incoming requests ────────────────────────────

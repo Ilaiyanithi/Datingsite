@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, X, Loader2, MapPin, Send, Sparkles } from "lucide-react";
 import SparksNav, { AuthGuard } from "./components/SparksNav";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 import { runMatchFlow } from "@/lib/matchFlow";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -187,6 +187,7 @@ export default function HomePage() {
 
   const fetchProfiles = useCallback(async (uid: string) => {
     setLoading(true);
+    try {
     // 1. Query matches for every matched row involving me — BOTH directions.
     //    Ordered oldest-first so the canonical row of each pair is resolved
     //    identically for both users (same logic as the inbox).
@@ -219,19 +220,29 @@ export default function HomePage() {
       (p) => !matchedUserIds.has(p.id)
     );
     setProfiles(visibleProfiles);
-    setLoading(false);
+    } catch (e) {
+      setPageError(`Could not load profiles: ${(e as Error).message}`);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return;
-      setMeId(user.id);
-      const { data: me, error: meErr } = await supabase
-        .from("profiles").select("name,avatar_url").eq("id",user.id).single();
-      if (meErr) setPageError(`Could not load your profile: ${meErr.message}`);
-      if (me) { setMyName(me.name ?? ""); setMyAvatarUrl(me.avatar_url); }
-      fetchProfiles(user.id);
-    });
+    void (async () => {
+      try {
+        const user = await getCurrentUser();
+        if (!user) { setLoading(false); return; }
+        setMeId(user.id);
+        const { data: me, error: meErr } = await supabase
+          .from("profiles").select("name,avatar_url").eq("id",user.id).single();
+        if (meErr) setPageError(`Could not load your profile: ${meErr.message}`);
+        if (me) { setMyName(me.name ?? ""); setMyAvatarUrl(me.avatar_url); }
+        fetchProfiles(user.id);
+      } catch (e) {
+        setPageError(`Could not load your profile: ${(e as Error).message}`);
+        setLoading(false);
+      }
+    })();
   }, [fetchProfiles]);
 
   const filtered = activeFilter === "All"

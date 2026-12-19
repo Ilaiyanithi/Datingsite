@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import SparksNav from "../components/SparksNav";
 import { useUserContext } from "../components/UserContext";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -136,11 +136,12 @@ export default function ProfilePage() {
   const loadProfile = useCallback(async () => {
     setPageLoading(true);
 
-    const { data: { user }, error: userErr } = await supabase.auth.getUser();
-    if (userErr || !user) { router.replace("/login"); return; }
+    const user = await getCurrentUser();
+    if (!user) { router.replace("/login"); setPageLoading(false); return; }
 
     setUserId(user.id);
 
+    try {
     const { data, error } = await supabase
       .from("profiles")
       .select("name, age, city, bio, relationship_status, avatar_url")
@@ -163,6 +164,9 @@ export default function ProfilePage() {
       // No profile row yet — seed name from email prefix so the form isn't blank
       const emailPrefix = user.email?.split("@")[0] ?? "";
       setName(emailPrefix);
+    }
+    } catch {
+      showToast("error", "Could not load profile — check your Supabase configuration.");
     }
 
     setPageLoading(false);
