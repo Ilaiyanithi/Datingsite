@@ -260,7 +260,12 @@ function NavbarContent({
 
           {/* Logo */}
           <Link href="/" prefetch={true} className="flex items-center gap-2 flex-shrink-0">
-            <span className="text-2xl">💘</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.jpg"
+              alt="Laya logo"
+              className="h-9 w-9 rounded-lg object-cover mix-blend-multiply"
+            />
             <span className="text-xl font-extrabold tracking-tight text-rose-500">Laya</span>
           </Link>
 
@@ -332,7 +337,12 @@ function NavbarContent({
       <header className="md:hidden sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
         <div className="flex items-center justify-between px-4 py-3">
           <Link href="/" prefetch={true} className="flex items-center gap-2">
-            <span className="text-2xl">💘</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.jpg"
+              alt="Laya logo"
+              className="h-8 w-8 rounded-lg object-cover mix-blend-multiply"
+            />
             <span className="text-xl font-extrabold tracking-tight text-rose-500">Laya</span>
           </Link>
           <div className="flex items-center gap-1">

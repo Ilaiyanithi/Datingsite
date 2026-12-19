@@ -1,5 +1,3 @@
-import { Heart } from "lucide-react";
-
 interface AuthBrandHeaderProps {
   title: string;
   subtitle: string;
@@ -8,11 +6,16 @@ interface AuthBrandHeaderProps {
 export function AuthBrandHeader({ title, subtitle }: AuthBrandHeaderProps) {
   return (
     <header className="flex flex-col items-center text-center mb-8">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-sm shadow-rose-500/25">
-        <Heart className="h-6 w-6 fill-current" aria-hidden="true" />
+      <div className="mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-sm shadow-rose-500/15">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/logo.jpg"
+          alt="Laya logo"
+          className="h-full w-full object-cover"
+        />
       </div>
       <span className="text-xs font-semibold uppercase tracking-[0.2em] text-rose-500 dark:text-rose-400 mb-2">
-        Spark
+        Laya
       </span>
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
         {title}

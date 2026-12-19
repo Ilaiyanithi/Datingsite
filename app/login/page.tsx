@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff, Heart, Loader2, Smartphone, Download } from "lucide-react";
+import { Eye, EyeOff, Loader2, Smartphone, Download } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import FyvorexBadge from "@/components/FyvorexBadge";
 
@@ -59,8 +59,13 @@ export default function LoginPage() {
 
         {/* Brand */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 rounded-2xl bg-rose-500 flex items-center justify-center shadow-lg mb-3">
-            <Heart size={32} className="text-white" fill="white" />
+          <div className="w-20 h-20 rounded-2xl bg-white border border-rose-100 flex items-center justify-center shadow-lg overflow-hidden mb-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.jpg"
+              alt="Laya logo"
+              className="w-full h-full object-cover"
+            />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Laya</h1>
           <p className="mt-1 text-sm text-gray-500">Welcome back — sign in to continue</p>

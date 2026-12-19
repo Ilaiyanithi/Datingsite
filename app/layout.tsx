@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   title: "Laya — Find Your Vibe",
   description: "A modern dating app for every kind of relationship.",
   manifest: "/manifest.json",
+  icons: {
+    icon: "/logo.jpg",
+    shortcut: "/logo.jpg",
+    apple: "/logo.jpg",
+  },
 };
 
 // themeColor lives in the viewport export — Next moves it to the
