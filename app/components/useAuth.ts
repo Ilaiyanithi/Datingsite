@@ -4,7 +4,7 @@
 // remaining callers, but auth is now driven by Supabase sessions.
 // See components/Navbar.tsx for the AuthGuard implementation.
 
-const AUTH_KEY = "sparks_authed";
+const AUTH_KEY = "Sparks_authed";
 
 export function getIsAuthed(): boolean {
   if (typeof window === "undefined") return false;

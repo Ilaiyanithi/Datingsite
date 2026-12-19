@@ -21,12 +21,12 @@ const STATUS_OPTIONS: RelationshipStatus[] = [
 ];
 
 const STATUS_COLORS: Record<RelationshipStatus, string> = {
-  Friendship:        "bg-blue-100 text-blue-700 border-blue-200",
-  Situationship:     "bg-purple-100 text-purple-700 border-purple-200",
-  Benching:          "bg-yellow-100 text-yellow-700 border-yellow-200",
+  Friendship: "bg-blue-100 text-blue-700 border-blue-200",
+  Situationship: "bg-purple-100 text-purple-700 border-purple-200",
+  Benching: "bg-yellow-100 text-yellow-700 border-yellow-200",
   "Living Together": "bg-green-100 text-green-700 border-green-200",
-  Casual:            "bg-orange-100 text-orange-700 border-orange-200",
-  Serious:           "bg-rose-100 text-rose-700 border-rose-200",
+  Casual: "bg-orange-100 text-orange-700 border-orange-200",
+  Serious: "bg-rose-100 text-rose-700 border-rose-200",
 };
 
 // ─── Canvas resize → base64 ───────────────────────────────────────────────────
@@ -38,10 +38,10 @@ function resizeToBase64(file: File, maxPx = 250, quality = 0.7): Promise<string>
     img.onload = () => {
       URL.revokeObjectURL(url);
       const scale = Math.min(1, maxPx / Math.max(img.width, img.height));
-      const w = Math.round(img.width  * scale);
+      const w = Math.round(img.width * scale);
       const h = Math.round(img.height * scale);
       const canvas = document.createElement("canvas");
-      canvas.width  = w;
+      canvas.width = w;
       canvas.height = h;
       canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
       resolve(canvas.toDataURL("image/jpeg", quality));
@@ -110,18 +110,18 @@ export default function ProfilePage() {
   const { refreshProfile } = useUserContext();
 
   // Form state — all empty until loaded from Supabase
-  const [userId,  setUserId]  = useState("");
-  const [name,    setName]    = useState("");
-  const [age,     setAge]     = useState("");
-  const [city,    setCity]    = useState("");
-  const [bio,     setBio]     = useState("");
-  const [status,  setStatus]  = useState<RelationshipStatus | "">("");
+  const [userId, setUserId] = useState("");
+  const [name, setName] = useState("");
+  const [age, setAge] = useState("");
+  const [city, setCity] = useState("");
+  const [bio, setBio] = useState("");
+  const [status, setStatus] = useState<RelationshipStatus | "">("");
   const [photoSrc, setPhotoSrc] = useState<string | null>(null); // null = no photo
 
   // UI state
   const [pageLoading, setPageLoading] = useState(true);
-  const [saving,      setSaving]      = useState(false);
-  const [toast,       setToast]       = useState<ToastState>(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<ToastState>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -142,29 +142,29 @@ export default function ProfilePage() {
     setUserId(user.id);
 
     try {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("name, age, city, bio, relationship_status, avatar_url")
-      .eq("id", user.id)
-      .single();
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("name, age, city, bio, relationship_status, avatar_url")
+        .eq("id", user.id)
+        .single();
 
-    if (error && error.code !== "PGRST116") {
-      // PGRST116 = no rows, that's fine — means first-time setup
-      showToast("error", `Could not load profile: ${error.message}`);
-    }
+      if (error && error.code !== "PGRST116") {
+        // PGRST116 = no rows, that's fine — means first-time setup
+        showToast("error", `Could not load profile: ${error.message}`);
+      }
 
-    if (data) {
-      setName(data.name  ?? "");
-      setAge(data.age    != null ? String(data.age) : "");
-      setCity(data.city  ?? "");
-      setBio(data.bio    ?? "");
-      setStatus((data.relationship_status as RelationshipStatus) ?? "");
-      setPhotoSrc(data.avatar_url ?? null);
-    } else {
-      // No profile row yet — seed name from email prefix so the form isn't blank
-      const emailPrefix = user.email?.split("@")[0] ?? "";
-      setName(emailPrefix);
-    }
+      if (data) {
+        setName(data.name ?? "");
+        setAge(data.age != null ? String(data.age) : "");
+        setCity(data.city ?? "");
+        setBio(data.bio ?? "");
+        setStatus((data.relationship_status as RelationshipStatus) ?? "");
+        setPhotoSrc(data.avatar_url ?? null);
+      } else {
+        // No profile row yet — seed name from email prefix so the form isn't blank
+        const emailPrefix = user.email?.split("@")[0] ?? "";
+        setName(emailPrefix);
+      }
     } catch {
       showToast("error", "Could not load profile — check your Supabase configuration.");
     }
@@ -198,23 +198,23 @@ export default function ProfilePage() {
     e.preventDefault();
     if (!userId) return;
 
-    if (!name.trim())                   return showToast("error", "Name is required.");
+    if (!name.trim()) return showToast("error", "Name is required.");
     const ageNum = Number(age);
     if (!age || ageNum < 18 || ageNum > 99)
-                                        return showToast("error", "Enter a valid age (18–99).");
-    if (!city.trim())                   return showToast("error", "City is required.");
-    if (!status)                        return showToast("error", "Please select a relationship status.");
+      return showToast("error", "Enter a valid age (18–99).");
+    if (!city.trim()) return showToast("error", "City is required.");
+    if (!status) return showToast("error", "Please select a relationship status.");
 
     setSaving(true);
 
     const { error } = await supabase.from("profiles").upsert({
-      id:                  userId,
-      name:                name.trim(),
-      age:                 ageNum,
-      city:                city.trim(),
-      bio:                 bio.trim(),
+      id: userId,
+      name: name.trim(),
+      age: ageNum,
+      city: city.trim(),
+      bio: bio.trim(),
       relationship_status: status,
-      avatar_url:          photoSrc ?? null,
+      avatar_url: photoSrc ?? null,
     }, { onConflict: "id" });
 
     setSaving(false);

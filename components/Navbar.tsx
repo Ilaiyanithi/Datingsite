@@ -10,19 +10,19 @@ import { useUserContext } from "@/app/components/UserContext";
 // ─── Nav link definitions ─────────────────────────────────────────────────────
 
 export const NAV_LINKS = [
-  { id: "home",          href: "/",             icon: <Home size={18} />,          label: "Home"          },
-  { id: "match",         href: "/match",         icon: <Heart size={18} />,         label: "Match"         },
-  { id: "inbox",         href: "/inbox",         icon: <MessageCircle size={18} />, label: "Inbox"         },
-  { id: "notifications", href: "/notifications", icon: <Bell size={18} />,          label: "Notifications" },
-  { id: "profile",       href: "/profile",       icon: <User size={18} />,          label: "Profile"       },
+  { id: "home", href: "/", icon: <Home size={18} />, label: "Home" },
+  { id: "match", href: "/match", icon: <Heart size={18} />, label: "Match" },
+  { id: "inbox", href: "/inbox", icon: <MessageCircle size={18} />, label: "Inbox" },
+  { id: "notifications", href: "/notifications", icon: <Bell size={18} />, label: "Notifications" },
+  { id: "profile", href: "/profile", icon: <User size={18} />, label: "Profile" },
 ];
 
 export const MOBILE_NAV_LINKS = [
-  { id: "home",          href: "/",             icon: <Home size={22} />,          label: "Home"    },
-  { id: "match",         href: "/match",         icon: <Heart size={22} />,         label: "Match"   },
-  { id: "inbox",         href: "/inbox",         icon: <MessageCircle size={22} />, label: "Inbox"   },
-  { id: "notifications", href: "/notifications", icon: <Bell size={22} />,          label: "Alerts"  },
-  { id: "profile",       href: "/profile",       icon: <User size={22} />,          label: "Profile" },
+  { id: "home", href: "/", icon: <Home size={22} />, label: "Home" },
+  { id: "match", href: "/match", icon: <Heart size={22} />, label: "Match" },
+  { id: "inbox", href: "/inbox", icon: <MessageCircle size={22} />, label: "Inbox" },
+  { id: "notifications", href: "/notifications", icon: <Bell size={22} />, label: "Alerts" },
+  { id: "profile", href: "/profile", icon: <User size={22} />, label: "Profile" },
 ];
 
 const HIDDEN_ROUTES = new Set(["/login", "/signup"]);
@@ -30,10 +30,10 @@ const HIDDEN_ROUTES = new Set(["/login", "/signup"]);
 // ─── Live badge counts hook ───────────────────────────────────────────────────
 
 function useLiveBadges(externalInboxUnread?: number) {
-  const [inboxUnread, setInboxUnread]   = useState(externalInboxUnread ?? 0);
-  const [notifUnread, setNotifUnread]   = useState(0);
-  const inboxChRef  = useRef<ReturnType<typeof supabase.channel> | null>(null);
-  const notifChRef  = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const [inboxUnread, setInboxUnread] = useState(externalInboxUnread ?? 0);
+  const [notifUnread, setNotifUnread] = useState(0);
+  const inboxChRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const notifChRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   // Prefer the value passed from InboxClient (more accurate) if provided
   useEffect(() => {
@@ -156,7 +156,7 @@ function useLiveBadges(externalInboxUnread?: number) {
         notifChRef.current = null;
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return { inboxUnread, notifUnread };
@@ -221,7 +221,7 @@ export default function Navbar({
   inboxUnread?: number;
 }) {
   const pathname = usePathname();
-  const router   = useRouter();
+  const router = useRouter();
   const { inboxUnread: liveInbox, notifUnread: liveNotif } = useLiveBadges(inboxUnread);
 
   // Also account for the legacy notifCount prop for pages that pass it
@@ -250,7 +250,7 @@ export default function Navbar({
           <nav className="flex items-center gap-1" aria-label="Main navigation">
             {NAV_LINKS.map(link => {
               const active = pathname === link.href;
-              const badge  = link.id === "inbox"
+              const badge = link.id === "inbox"
                 ? liveInbox
                 : link.id === "notifications"
                   ? notifBadge
@@ -262,11 +262,10 @@ export default function Navbar({
                   prefetch={true}
                   aria-current={active ? "page" : undefined}
                   className={`relative flex items-center gap-1.5 px-4 py-2 rounded-full text-sm
-                    font-medium transition-colors ${
-                    active
+                    font-medium transition-colors ${active
                       ? "bg-rose-50 text-rose-500"
                       : "text-gray-500 hover:text-gray-800 hover:bg-gray-50"
-                  }`}
+                    }`}
                 >
                   {link.icon}
                   {link.label}
@@ -349,7 +348,7 @@ export default function Navbar({
         <div className="flex">
           {MOBILE_NAV_LINKS.map(tab => {
             const active = pathname === tab.href;
-            const badge  = tab.id === "inbox"
+            const badge = tab.id === "inbox"
               ? liveInbox
               : tab.id === "notifications"
                 ? notifBadge
@@ -361,9 +360,8 @@ export default function Navbar({
                 prefetch={true}
                 aria-current={active ? "page" : undefined}
                 className={`flex-1 flex flex-col items-center justify-center py-3 gap-0.5
-                  transition-colors relative ${
-                  active ? "text-rose-500" : "text-gray-400 hover:text-gray-600"
-                }`}
+                  transition-colors relative ${active ? "text-rose-500" : "text-gray-400 hover:text-gray-600"
+                  }`}
                 aria-label={tab.label}
               >
                 <div className="relative">

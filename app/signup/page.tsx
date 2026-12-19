@@ -44,20 +44,20 @@ export default function SignupPage() {
   const router = useRouter();
 
   // Auth fields
-  const [email,    setEmail]    = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPw,   setShowPw]   = useState(false);
+  const [showPw, setShowPw] = useState(false);
 
   // Profile fields
-  const [name,   setName]   = useState("");
-  const [age,    setAge]    = useState("");
-  const [city,   setCity]   = useState("");
-  const [bio,    setBio]    = useState("");
+  const [name, setName] = useState("");
+  const [age, setAge] = useState("");
+  const [city, setCity] = useState("");
+  const [bio, setBio] = useState("");
   const [status, setStatus] = useState<RelationshipStatus | "">("");
 
   // UI state
   const [loading, setLoading] = useState(false);
-  const [error,   setError]   = useState("");
+  const [error, setError] = useState("");
 
   // If already logged in, bounce to home
   useEffect(() => {
@@ -71,14 +71,14 @@ export default function SignupPage() {
     setError("");
 
     // ── Client-side validation ────────────────────────────────────────────
-    if (!email.trim())              return setError("Email is required.");
-    if (password.length < 6)        return setError("Password must be at least 6 characters.");
-    if (!name.trim())               return setError("Name is required.");
+    if (!email.trim()) return setError("Email is required.");
+    if (password.length < 6) return setError("Password must be at least 6 characters.");
+    if (!name.trim()) return setError("Name is required.");
     const ageNum = Number(age);
     if (!age || ageNum < 18 || ageNum > 99)
-                                    return setError("Enter a valid age between 18 and 99.");
-    if (!city.trim())               return setError("City is required.");
-    if (!status)                    return setError("Please select a relationship status.");
+      return setError("Enter a valid age between 18 and 99.");
+    if (!city.trim()) return setError("City is required.");
+    if (!status) return setError("Please select a relationship status.");
 
     setLoading(true);
 
@@ -96,13 +96,13 @@ export default function SignupPage() {
 
     // ── 2. Insert profile row ─────────────────────────────────────────────
     const { error: profileError } = await supabase.from("profiles").insert({
-      id:                  authData.user.id,
-      name:                name.trim(),
-      age:                 ageNum,
-      city:                city.trim(),
-      bio:                 bio.trim(),
+      id: authData.user.id,
+      name: name.trim(),
+      age: ageNum,
+      city: city.trim(),
+      bio: bio.trim(),
       relationship_status: status,
-      avatar_url:          null,
+      avatar_url: null,
     });
 
     if (profileError) {

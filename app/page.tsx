@@ -26,21 +26,21 @@ interface Profile {
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const STATUSES: RelStatus[] = [
-  "All","Friendship","Situationship","Benching","Living Together","Casual","Serious",
+  "All", "Friendship", "Situationship", "Benching", "Living Together", "Casual", "Serious",
 ];
 
-const STATUS_COLORS: Record<Exclude<RelStatus,"All">, string> = {
-  Friendship:"bg-blue-100 text-blue-700",
-  Situationship:"bg-purple-100 text-purple-700",
-  Benching:"bg-yellow-100 text-yellow-700",
-  "Living Together":"bg-green-100 text-green-700",
-  Casual:"bg-orange-100 text-orange-700",
-  Serious:"bg-rose-100 text-rose-700",
+const STATUS_COLORS: Record<Exclude<RelStatus, "All">, string> = {
+  Friendship: "bg-blue-100 text-blue-700",
+  Situationship: "bg-purple-100 text-purple-700",
+  Benching: "bg-yellow-100 text-yellow-700",
+  "Living Together": "bg-green-100 text-green-700",
+  Casual: "bg-orange-100 text-orange-700",
+  Serious: "bg-rose-100 text-rose-700",
 };
 
 const GRADS = [
-  "from-rose-400 to-pink-500","from-pink-500 to-fuchsia-500",
-  "from-rose-500 to-orange-400","from-fuchsia-400 to-rose-500",
+  "from-rose-400 to-pink-500", "from-pink-500 to-fuchsia-500",
+  "from-rose-500 to-orange-400", "from-fuchsia-400 to-rose-500",
 ];
 
 // ─── Shared avatar ────────────────────────────────────────────────────────────
@@ -48,7 +48,7 @@ const GRADS = [
 function Avatar({ profile, className = "" }: { profile: Profile; className?: string }) {
   if (profile.avatar_url)
     return <img src={profile.avatar_url} alt={profile.name} className={`object-cover ${className}`} />;
-  const ini = profile.name.trim().split(/\s+/).map(w=>w[0]?.toUpperCase()??"").slice(0,2).join("")||"?";
+  const ini = profile.name.trim().split(/\s+/).map(w => w[0]?.toUpperCase() ?? "").slice(0, 2).join("") || "?";
   return (
     <div className={`flex items-center justify-center bg-gradient-to-br
       ${GRADS[profile.name.length % GRADS.length]} text-white font-bold select-none ${className}`}>
@@ -62,7 +62,7 @@ function Avatar({ profile, className = "" }: { profile: Profile; className?: str
 function MutualPopup({
   profile, matchId, myAvatarUrl, myInitials, onMessage, onDismiss,
 }: {
-  profile: Profile; matchId: string; myAvatarUrl: string|null; myInitials: string;
+  profile: Profile; matchId: string; myAvatarUrl: string | null; myInitials: string;
   onMessage: (matchId: string) => void; onDismiss: () => void;
 }) {
   return (
@@ -108,7 +108,7 @@ function ProfileCard({
   profile, meId, myName, myAvatarUrl, myInitials, onMutual, onError,
 }: {
   profile: Profile; meId: string; myName: string;
-  myAvatarUrl: string|null; myInitials: string;
+  myAvatarUrl: string | null; myInitials: string;
   onMutual: (p: Profile, matchId: string) => void;
   onError: (msg: string) => void;
 }) {
@@ -131,10 +131,10 @@ function ProfileCard({
     }
   }
 
-  const btnLabel  = { idle:"Match", loading:"", sent:"Request Sent", matched:"Matched!" }[state];
-  const btnClass  = state === "sent"    ? "bg-amber-400 text-white cursor-default"
-                  : state === "matched" ? "bg-green-500 text-white cursor-default"
-                  : "bg-rose-500 text-white hover:bg-rose-600";
+  const btnLabel = { idle: "Match", loading: "", sent: "Request Sent", matched: "Matched!" }[state];
+  const btnClass = state === "sent" ? "bg-amber-400 text-white cursor-default"
+    : state === "matched" ? "bg-green-500 text-white cursor-default"
+      : "bg-rose-500 text-white hover:bg-rose-600";
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden
@@ -148,19 +148,19 @@ function ProfileCard({
       <div className="flex flex-col flex-1 px-4 pt-3 pb-4">
         <div className="flex items-baseline justify-between">
           <h3 className="text-base font-bold text-gray-900">{profile.name}, {profile.age}</h3>
-          <span className="text-xs text-gray-400 flex items-center gap-0.5"><MapPin size={11}/>{profile.city}</span>
+          <span className="text-xs text-gray-400 flex items-center gap-0.5"><MapPin size={11} />{profile.city}</span>
         </div>
         <p className="mt-1 text-sm text-gray-500 leading-snug flex-1">{profile.bio}</p>
         <div className="mt-4 flex gap-3">
           <button disabled={state !== "idle"}
             className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full border border-gray-200 text-gray-500 hover:bg-gray-50 active:scale-95 transition-all text-sm font-medium disabled:opacity-40">
-            <X size={15}/> Skip
+            <X size={15} /> Skip
           </button>
           <button onClick={handleMatch} disabled={state !== "idle"}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full text-sm font-semibold active:scale-95 transition-all ${btnClass}`}>
             {state === "loading"
-              ? <Loader2 size={15} className="animate-spin"/>
-              : <Heart size={15} fill={state !== "idle" ? "white":"none"}/>}
+              ? <Loader2 size={15} className="animate-spin" />
+              : <Heart size={15} fill={state !== "idle" ? "white" : "none"} />}
             {btnLabel}
           </button>
         </div>
@@ -174,16 +174,16 @@ function ProfileCard({
 export default function HomePage() {
   const router = useRouter();
 
-  const [meId,         setMeId]         = useState("");
-  const [myName,       setMyName]       = useState("");
-  const [myAvatarUrl,  setMyAvatarUrl]  = useState<string|null>(null);
-  const [profiles,     setProfiles]     = useState<Profile[]>([]);
-  const [loading,      setLoading]      = useState(true);
+  const [meId, setMeId] = useState("");
+  const [myName, setMyName] = useState("");
+  const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState<RelStatus>("All");
-  const [popup,        setPopup]        = useState<{profile:Profile;matchId:string}|null>(null);
-  const [pageError,    setPageError]    = useState<string|null>(null);
+  const [popup, setPopup] = useState<{ profile: Profile; matchId: string } | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
 
-  const myInitials = myName.trim().split(/\s+/).map(w=>w[0]?.toUpperCase()??"").slice(0,2).join("")||"?";
+  const myInitials = myName.trim().split(/\s+/).map(w => w[0]?.toUpperCase() ?? "").slice(0, 2).join("") || "?";
 
   const fetchHomeData = useCallback(async (uid: string) => {
     setLoading(true);
@@ -256,7 +256,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <AuthGuard />
-      <SparksNav notifCount={0}/>
+      <SparksNav notifCount={0} />
 
       {/* Error banner */}
       {pageError && (
@@ -280,17 +280,16 @@ export default function HomePage() {
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-bold text-gray-900">Discover People</h2>
             <span className="text-sm text-gray-400">
-              {loading ? "…" : `${filtered.length} ${filtered.length===1?"profile":"profiles"}`}
+              {loading ? "…" : `${filtered.length} ${filtered.length === 1 ? "profile" : "profiles"}`}
             </span>
           </div>
           <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1 md:flex-wrap md:overflow-visible">
             {STATUSES.map(s => (
               <button key={s} onClick={() => setActiveFilter(s)}
-                className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold border transition-colors whitespace-nowrap ${
-                  activeFilter===s
-                    ?"bg-rose-500 text-white border-rose-500 shadow-sm"
-                    :"bg-white text-gray-600 border-gray-200 hover:border-rose-300 hover:text-rose-500"
-                }`}>{s}
+                className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold border transition-colors whitespace-nowrap ${activeFilter === s
+                  ? "bg-rose-500 text-white border-rose-500 shadow-sm"
+                  : "bg-white text-gray-600 border-gray-200 hover:border-rose-300 hover:text-rose-500"
+                  }`}>{s}
               </button>
             ))}
           </div>
@@ -298,15 +297,15 @@ export default function HomePage() {
 
         {loading ? (
           <div className="flex items-center justify-center py-24">
-            <Loader2 size={32} className="animate-spin text-rose-400"/>
+            <Loader2 size={32} className="animate-spin text-rose-400" />
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-gray-400">
             <span className="text-5xl mb-4">🔍</span>
             <p className="text-base font-medium text-gray-600">
-              {activeFilter==="All" ? "No profiles found yet. Invite friends!" : `No ${activeFilter} profiles yet.`}
+              {activeFilter === "All" ? "No profiles found yet. Invite friends!" : `No ${activeFilter} profiles yet.`}
             </p>
-            {activeFilter!=="All" && (
+            {activeFilter !== "All" && (
               <button onClick={() => setActiveFilter("All")}
                 className="mt-4 px-5 py-2 rounded-full bg-rose-500 text-white text-sm font-semibold hover:bg-rose-600 transition-colors">
                 Show all profiles
@@ -320,7 +319,7 @@ export default function HomePage() {
                 myName={myName} myAvatarUrl={myAvatarUrl} myInitials={myInitials}
                 onMutual={(prof, mid) => {
                   setProfiles(prev => prev.filter(item => item.id !== prof.id));
-                  setPopup({ profile:prof, matchId:mid });
+                  setPopup({ profile: prof, matchId: mid });
                 }}
                 onError={setPageError}
               />
