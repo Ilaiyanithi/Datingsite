@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Home, Heart, MessageCircle, User, LogOut } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 import { useUserContext } from "@/app/components/UserContext";
 
 // ─── Nav link definitions ─────────────────────────────────────────────────────
@@ -44,94 +44,102 @@ function useLiveBadges(externalInboxUnread?: number) {
     let active = true;
 
     async function fetchCounts(userId: string) {
-      // Run matches and unread notifications queries in parallel
-      const unreadNotifPromise = supabase
-        .from("notifications")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .eq("is_read", false);
+      try {
+        // Run matches and unread notifications queries in parallel
+        const unreadNotifPromise = supabase
+          .from("notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .eq("is_read", false);
 
-      if (externalInboxUnread === undefined) {
-        const [{ data: sent }, { data: received }, { count: nCount }] = await Promise.all([
-          supabase.from("matches").select("id").eq("sender_id", userId).eq("status", "matched"),
-          supabase.from("matches").select("id").eq("receiver_id", userId).eq("status", "matched"),
-          unreadNotifPromise,
-        ]);
-        if (!active) return;
-        setNotifUnread(nCount ?? 0);
-
-        const allMatchIds = [
-          ...(sent ?? []).map(r => r.id as string),
-          ...(received ?? []).map(r => r.id as string),
-        ];
-        if (allMatchIds.length > 0) {
-          const { count } = await supabase
-            .from("messages")
-            .select("id", { count: "exact", head: true })
-            .in("match_id", allMatchIds)
-            .neq("sender_id", userId)
-            .eq("is_read", false);
+        if (externalInboxUnread === undefined) {
+          const [{ data: sent }, { data: received }, { count: nCount }] = await Promise.all([
+            supabase.from("matches").select("id").eq("sender_id", userId).eq("status", "matched"),
+            supabase.from("matches").select("id").eq("receiver_id", userId).eq("status", "matched"),
+            unreadNotifPromise,
+          ]);
           if (!active) return;
-          setInboxUnread(count ?? 0);
+          setNotifUnread(nCount ?? 0);
+
+          const allMatchIds = [
+            ...(sent ?? []).map(r => r.id as string),
+            ...(received ?? []).map(r => r.id as string),
+          ];
+          if (allMatchIds.length > 0) {
+            const { count } = await supabase
+              .from("messages")
+              .select("id", { count: "exact", head: true })
+              .in("match_id", allMatchIds)
+              .neq("sender_id", userId)
+              .eq("is_read", false);
+            if (!active) return;
+            setInboxUnread(count ?? 0);
+          } else {
+            setInboxUnread(0);
+          }
         } else {
-          setInboxUnread(0);
+          const { count: nCount } = await unreadNotifPromise;
+          if (!active) return;
+          setNotifUnread(nCount ?? 0);
         }
-      } else {
-        const { count: nCount } = await unreadNotifPromise;
-        if (!active) return;
-        setNotifUnread(nCount ?? 0);
+      } catch {
+        // Unconfigured Supabase or failed request — badges simply stay at 0.
       }
     }
 
     function subscribeChannels(userId: string) {
       if (!active) return;
 
-      const suffix = `${userId}-${Math.random().toString(36).slice(2, 8)}`;
+      try {
+        const suffix = `${userId}-${Math.random().toString(36).slice(2, 8)}`;
 
-      // Real-time: new/updated messages (created once per mount)
-      const msgCh = supabase
-        .channel(`navbar-msgs-${suffix}`)
-        .on("postgres_changes", {
-          event: "INSERT", schema: "public", table: "messages",
-        }, (payload) => {
-          const msg = payload.new as { sender_id: string; is_read: boolean };
-          if (msg.sender_id !== userId && !msg.is_read) {
-            if (externalInboxUnread === undefined) {
-              setInboxUnread(n => n + 1);
+        // Real-time: new/updated messages (created once per mount)
+        const msgCh = supabase
+          .channel(`navbar-msgs-${suffix}`)
+          .on("postgres_changes", {
+            event: "INSERT", schema: "public", table: "messages",
+          }, (payload) => {
+            const msg = payload.new as { sender_id: string; is_read: boolean };
+            if (msg.sender_id !== userId && !msg.is_read) {
+              if (externalInboxUnread === undefined) {
+                setInboxUnread(n => n + 1);
+              }
             }
-          }
-        })
-        .on("postgres_changes", {
-          event: "UPDATE", schema: "public", table: "messages",
-        }, () => {
-          // Re-fetch counts only — never recreate channels here
-          if (externalInboxUnread === undefined) {
-            void fetchCounts(userId);
-          }
-        })
-        .subscribe();
-      inboxChRef.current = msgCh;
+          })
+          .on("postgres_changes", {
+            event: "UPDATE", schema: "public", table: "messages",
+          }, () => {
+            // Re-fetch counts only — never recreate channels here
+            if (externalInboxUnread === undefined) {
+              void fetchCounts(userId);
+            }
+          })
+          .subscribe();
+        inboxChRef.current = msgCh;
 
-      // Real-time: new/updated notifications (created once per mount)
-      const notifCh = supabase
-        .channel(`navbar-notifs-${suffix}`)
-        .on("postgres_changes", {
-          event: "INSERT", schema: "public", table: "notifications",
-          filter: `user_id=eq.${userId}`,
-        }, () => {
-          setNotifUnread(n => n + 1);
-        })
-        .on("postgres_changes", {
-          event: "UPDATE", schema: "public", table: "notifications",
-          filter: `user_id=eq.${userId}`,
-        }, () => {
-          void fetchCounts(userId);
-        })
-        .subscribe();
-      notifChRef.current = notifCh;
+        // Real-time: new/updated notifications (created once per mount)
+        const notifCh = supabase
+          .channel(`navbar-notifs-${suffix}`)
+          .on("postgres_changes", {
+            event: "INSERT", schema: "public", table: "notifications",
+            filter: `user_id=eq.${userId}`,
+          }, () => {
+            setNotifUnread(n => n + 1);
+          })
+          .on("postgres_changes", {
+            event: "UPDATE", schema: "public", table: "notifications",
+            filter: `user_id=eq.${userId}`,
+          }, () => {
+            void fetchCounts(userId);
+          })
+          .subscribe();
+        notifChRef.current = notifCh;
+      } catch {
+        // Unconfigured Supabase or failed request — badges simply stay at 0.
+      }
     }
 
-    supabase.auth.getUser().then(({ data: { user } }) => {
+    void getCurrentUser().then(user => {
       if (!user || !active) return;
       void fetchCounts(user.id);
       subscribeChannels(user.id);

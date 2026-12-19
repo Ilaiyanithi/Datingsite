@@ -7,7 +7,7 @@ import {
   Sparkles, Loader2, Send, UserCheck, UserX, Clock,
 } from "lucide-react";
 import SparksNav, { AuthGuard } from "../components/SparksNav";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 import { runMatchFlow, acceptMatchRequest } from "@/lib/matchFlow";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -243,8 +243,9 @@ function MatchInner() {
 
   const loadAll = useCallback(async (uid: string) => {
     setLoading(true);
+    try {
 
-    // Fetch current user profile, matched rows, all profiles, sent & received rows in parallel
+    // Fetch current user profile, matched rows (canonical oldest-first), all profiles, sent & received rows in parallel
     const [
       { data: me },
       { data: matchedRows, error: matchedErr },
@@ -255,12 +256,16 @@ function MatchInner() {
       supabase.from("profiles").select("name,avatar_url").eq("id", uid).single(),
       supabase
         .from("matches")
-        .select("id,sender_id,receiver_id,status")
+        .select("id,sender_id,receiver_id,status,created_at")
         .eq("status", "matched")
-        .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`),
+        .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true }),
       supabase.from("profiles").select("id,name,age,city,relationship_status,bio,avatar_url").neq("id", uid),
-      supabase.from("matches").select("sender_id,receiver_id,status,id").eq("sender_id", uid),
-      supabase.from("matches").select("sender_id,receiver_id,status,id").eq("receiver_id", uid),
+      supabase.from("matches").select("sender_id,receiver_id,status,id,created_at").eq("sender_id", uid)
+        .order("created_at", { ascending: true }).order("id", { ascending: true }),
+      supabase.from("matches").select("sender_id,receiver_id,status,id,created_at").eq("receiver_id", uid)
+        .order("created_at", { ascending: true }).order("id", { ascending: true }),
     ]);
 
     if (me) {
@@ -272,24 +277,27 @@ function MatchInner() {
       setPageError(`Failed to load matches: ${matchedErr.message}`);
     }
 
-    // Extract otherUserIds from matched rows
-    const matchedIds = new Map<string, string>(); // otherUserId → matchId
+    // Deduplicate by the OTHER user's id — first (oldest) row wins, so
+    // both users of a pair land on the exact same canonical match_id.
+    const matchedIds = new Map<string, string>(); // otherUserId → canonical matchId
     for (const row of matchedRows ?? []) {
       const otherUserId = row.sender_id === uid ? row.receiver_id : row.sender_id;
-      if (otherUserId) {
+      if (otherUserId && !matchedIds.has(otherUserId as string)) {
         matchedIds.set(otherUserId as string, row.id as string);
       }
     }
-
     const profiles = (allProfiles as Profile[]) ?? [];
     const sent     = sentRows ?? [];
     const received = receivedRows ?? [];
 
     // IDs I already interacted with (sent any request)
     const sentToIds  = new Set(sent.map(r=>r.receiver_id as string));
-    // IDs of people who sent me pending requests
+    // IDs of people who sent me pending requests (keep-first → canonical row)
     const pendingFromIds = new Map<string, string>(); // senderId → matchId
-    received.filter(r=>r.status==="pending").forEach(r => pendingFromIds.set(r.sender_id as string, r.id as string));
+    received.filter(r=>r.status==="pending").forEach(r => {
+      const sid = r.sender_id as string;
+      if (!pendingFromIds.has(sid)) pendingFromIds.set(sid, r.id as string);
+    });
 
     const profileMap = new Map(profiles.map(p=>[p.id, p]));
 
@@ -316,15 +324,25 @@ function MatchInner() {
       if (prof) mms.push({ matchId: mid, profile: prof });
     }
     setMyMatches(mms);
-    setLoading(false);
+    } catch (e) {
+      setPageError(`Could not load matches: ${(e as Error).message}`);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return;
-      setMeId(user.id);
-      loadAll(user.id);
-    });
+    void (async () => {
+      try {
+        const user = await getCurrentUser();
+        if (!user) { setLoading(false); return; }
+        setMeId(user.id);
+        await loadAll(user.id);
+      } catch (e) {
+        setPageError(`Could not load your profile: ${(e as Error).message}`);
+        setLoading(false);
+      }
+    })();
   }, [loadAll]);
 
   // ── Real-time: watch for new incoming requests ────────────────────────────
@@ -409,9 +427,14 @@ function MatchInner() {
   }
 
   async function handleDecline(req: MatchRequest) {
-    const { error } = await supabase.from("matches").update({ status:"declined" }).eq("id", req.matchId);
+    // Decline EVERY row of the pair (either direction) so a duplicate row
+    // cannot keep the request alive.
+    const { error } = await supabase
+      .from("matches")
+      .update({ status:"declined" })
+      .or(`and(sender_id.eq.${meId},receiver_id.eq.${req.profile.id}),and(sender_id.eq.${req.profile.id},receiver_id.eq.${meId})`);
     if (error) { setPageError(`Decline failed: ${error.message}`); return; }
-    setRequests(prev => prev.filter(r => r.matchId !== req.matchId));
+    setRequests(prev => prev.filter(r => r.profile.id !== req.profile.id));
   }
 
   // ── Render ────────────────────────────────────────────────────────────────

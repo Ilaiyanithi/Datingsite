@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, X, Loader2, MapPin, Send, Sparkles } from "lucide-react";
 import SparksNav, { AuthGuard } from "./components/SparksNav";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 import { runMatchFlow } from "@/lib/matchFlow";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -187,52 +187,66 @@ export default function HomePage() {
 
   const fetchHomeData = useCallback(async (uid: string) => {
     setLoading(true);
-    // Fetch current user profile, matched rows, and discoverable profiles in parallel
-    const [
-      { data: me, error: meErr },
-      { data: matchedRows, error: matchErr },
-      { data, error },
-    ] = await Promise.all([
-      supabase.from("profiles").select("name,avatar_url").eq("id", uid).single(),
-      supabase
-        .from("matches")
-        .select("sender_id,receiver_id")
-        .eq("status", "matched")
-        .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`),
-      supabase
-        .from("profiles")
-        .select("id,name,age,city,relationship_status,bio,avatar_url")
-        .neq("id", uid),
-    ]);
+    try {
+      // Fetch current user profile, matched rows (canonical oldest-first), and discoverable profiles in parallel
+      const [
+        { data: me, error: meErr },
+        { data: matchedRows, error: matchErr },
+        { data, error },
+      ] = await Promise.all([
+        supabase.from("profiles").select("name,avatar_url").eq("id", uid).single(),
+        supabase
+          .from("matches")
+          .select("id,sender_id,receiver_id,created_at")
+          .eq("status", "matched")
+          .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true }),
+        supabase
+          .from("profiles")
+          .select("id,name,age,city,relationship_status,bio,avatar_url")
+          .neq("id", uid),
+      ]);
 
-    if (meErr) setPageError(`Could not load your profile: ${meErr.message}`);
-    if (me) {
-      setMyName(me.name ?? "");
-      setMyAvatarUrl(me.avatar_url);
+      if (meErr) setPageError(`Could not load your profile: ${meErr.message}`);
+      if (me) {
+        setMyName(me.name ?? "");
+        setMyAvatarUrl(me.avatar_url);
+      }
+
+      if (matchErr) setPageError(`Failed to load matches: ${matchErr.message}`);
+      if (error) setPageError(`Failed to load profiles: ${error.message}`);
+
+      // Deduplicate by the OTHER user's id — first (oldest) row wins.
+      const matchedUserIds = new Set<string>();
+      for (const row of matchedRows ?? []) {
+        const otherId = row.sender_id === uid ? row.receiver_id : row.sender_id;
+        if (otherId) matchedUserIds.add(otherId as string);
+      }
+
+      const visibleProfiles = ((data as Profile[]) ?? []).filter(
+        (p) => !matchedUserIds.has(p.id)
+      );
+      setProfiles(visibleProfiles);
+    } catch (e) {
+      setPageError(`Could not load profiles: ${(e as Error).message}`);
+    } finally {
+      setLoading(false);
     }
-
-    if (matchErr) setPageError(`Failed to load matches: ${matchErr.message}`);
-    if (error) setPageError(`Failed to load profiles: ${error.message}`);
-
-    const matchedUserIds = new Set<string>();
-    for (const row of matchedRows ?? []) {
-      const otherId = row.sender_id === uid ? row.receiver_id : row.sender_id;
-      if (otherId) matchedUserIds.add(otherId as string);
-    }
-
-    const visibleProfiles = ((data as Profile[]) ?? []).filter(
-      (p) => !matchedUserIds.has(p.id)
-    );
-    setProfiles(visibleProfiles);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return;
-      setMeId(user.id);
-      fetchHomeData(user.id);
-    });
+    void (async () => {
+      try {
+        const user = await getCurrentUser();
+        if (!user) { setLoading(false); return; }
+        setMeId(user.id);
+        await fetchHomeData(user.id);
+      } catch (e) {
+        setPageError(`Could not load your profile: ${(e as Error).message}`);
+        setLoading(false);
+      }
+    })();
   }, [fetchHomeData]);
 
   const filtered = activeFilter === "All"

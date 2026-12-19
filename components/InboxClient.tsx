@@ -9,7 +9,7 @@ import {
   ArrowLeft, Heart, MessageCircleHeart, Search, Send, Sparkles, Loader2, AlertCircle,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
-import { supabase } from "@/lib/supabase";
+import { supabase, getCurrentUser } from "@/lib/supabase";
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 // messages : id, match_id, sender_id, content, is_read, created_at
@@ -22,7 +22,8 @@ type RelStatus =
 
 interface MatchedUser {
   id: string;        // their profile id
-  matchId: string;   // matches row id — this is match_id in messages
+  matchId: string;   // canonical matches row id — used for new messages
+  matchIds: string[]; // every matched row id for this pair (legacy duplicates included)
   name: string;
   age: number;
   city: string;
@@ -129,50 +130,77 @@ export function InboxClient() {
   const loadMatches = useCallback(async (uid: string): Promise<MatchedUser[]> => {
     setLoadingList(true);
 
-    const [{ data: sentRows }, { data: receivedRows }] = await Promise.all([
-      supabase.from("matches").select("id,receiver_id").eq("sender_id", uid).eq("status", "matched"),
-      supabase.from("matches").select("id,sender_id").eq("receiver_id", uid).eq("status", "matched"),
+    // Load every matched row involving me, ordered OLDEST FIRST. The oldest
+    // row of a pair is the canonical thread id — both users resolve the exact
+    // same match_id because they see the same rows for the shared pair.
+    const { data: matchRows, error: matchErr } = await supabase
+      .from("matches")
+      .select("id,sender_id,receiver_id,created_at")
+      .eq("status", "matched")
+      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
+    if (matchErr) console.error("matches.select:", matchErr.message);
+
+    // Deduplicate by the OTHER user's id, keeping the oldest row per pair.
+    // pairRows: otherUserId → all matched row ids for that pair (canonical first).
+    const pairRows = new Map<string, string[]>();
+    for (const row of matchRows ?? []) {
+      const otherUserId = (row.sender_id === uid ? row.receiver_id : row.sender_id) as string;
+      if (!otherUserId) continue;
+      const ids = pairRows.get(otherUserId);
+      if (ids) {
+        // Legacy duplicate row for the same pair — keep it so historical
+        // messages attached to it are still shown, canonical stays first.
+        if (!ids.includes(row.id as string)) ids.push(row.id as string);
+      } else {
+        pairRows.set(otherUserId, [row.id as string]);
+      }
+    }
+
+    const otherUserIds = [...pairRows.keys()];
+    if (otherUserIds.length === 0) { setMatches([]); setLoadingList(false); return []; }
+
+    const [{ data: profileRows }, { data: unreadRows }] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id,name,age,city,relationship_status,avatar_url")
+        .in("id", otherUserIds),
+      // Unread counts must cover every row id of the pair, since old messages
+      // may live under a legacy duplicate match_id.
+      supabase
+        .from("messages")
+        .select("match_id")
+        .in("match_id", [...new Set([...pairRows.values()].flat())])
+        .neq("sender_id", uid)
+        .eq("is_read", false),
     ]);
 
-    const entries: { profileId: string; matchId: string }[] = [
-      ...(sentRows  ?? []).map(r => ({ profileId: r.receiver_id as string, matchId: r.id as string })),
-      ...(receivedRows ?? []).map(r => ({ profileId: r.sender_id  as string, matchId: r.id as string })),
-    ];
-
-    const seen  = new Set<string>();
-    const unique = entries.filter(e => {
-      if (seen.has(e.profileId)) return false;
-      seen.add(e.profileId);
-      return true;
-    });
-
-    if (unique.length === 0) { setMatches([]); setLoadingList(false); return []; }
-
-    const { data: profileRows } = await supabase
-      .from("profiles")
-      .select("id,name,age,city,relationship_status,avatar_url")
-      .in("id", unique.map(e => e.profileId));
-
-    const matchIds = unique.map(e => e.matchId);
-    const { data: unreadRows } = await supabase
-      .from("messages")
-      .select("match_id")
-      .in("match_id", matchIds)
-      .neq("sender_id", uid)
-      .eq("is_read", false);
-
-    const unreadMap: Record<string, number> = {};
+    // match_id → otherUserId, so unread rows roll up per pair.
+    const matchIdToPair = new Map<string, string>();
+    for (const [pid, ids] of pairRows) {
+      for (const mid of ids) matchIdToPair.set(mid, pid);
+    }
+    const unreadByPair: Record<string, number> = {};
     (unreadRows ?? []).forEach(r => {
-      const mid = r.match_id as string;
-      unreadMap[mid] = (unreadMap[mid] ?? 0) + 1;
+      const pid = matchIdToPair.get(r.match_id as string);
+      if (!pid) return;
+      unreadByPair[pid] = (unreadByPair[pid] ?? 0) + 1;
     });
 
     const profileMap = new Map((profileRows ?? []).map(p => [p.id as string, p]));
-    const list: MatchedUser[] = unique
-      .map(e => {
-        const p = profileMap.get(e.profileId);
+    const list: MatchedUser[] = otherUserIds
+      .map(pid => {
+        const p = profileMap.get(pid);
         if (!p) return null;
-        return { ...(p as object), id: p.id as string, matchId: e.matchId, unreadCount: unreadMap[e.matchId] ?? 0 } as MatchedUser;
+        const ids = pairRows.get(pid) as string[];
+        return {
+          ...(p as object),
+          id: p.id as string,
+          matchId: ids[0],          // canonical (oldest) row for the pair
+          matchIds: ids,
+          unreadCount: unreadByPair[pid] ?? 0,
+        } as MatchedUser;
       })
       .filter((x): x is MatchedUser => x !== null);
 
@@ -184,29 +212,40 @@ export function InboxClient() {
   // ── On mount: boot ────────────────────────────────────────────────────────
 
   useEffect(() => {
-    // Run profile name lookup and match list loading in parallel
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return;
-      setMeId(user.id);
-      meIdRef.current = user.id;
+    void (async () => {
+      try {
+        const user = await getCurrentUser();
+        if (!user) { setLoadingList(false); return; }
+        setMeId(user.id);
+        meIdRef.current = user.id;
 
-      const [{ data: me }, list] = await Promise.all([
-        supabase.from("profiles").select("name").eq("id", user.id).single(),
-        loadMatches(user.id),
-      ]);
+        // Run profile name lookup and match list loading in parallel
+        const [{ data: me }, list] = await Promise.all([
+          supabase.from("profiles").select("name").eq("id", user.id).single(),
+          loadMatches(user.id),
+        ]);
 
-      const name = me?.name ?? "Someone";
-      setMyName(name);
-      myNameRef.current = name;
+        const name = me?.name ?? "Someone";
+        setMyName(name);
+        myNameRef.current = name;
 
-      const matchIdParam = searchParams.get("matchId");
-      if (matchIdParam) {
-        const target = list.find(u => u.matchId === matchIdParam);
-        if (target) { setSelectedId(target.id); setMobileChatOpen(true); }
-      } else if (list.length > 0) {
-        setSelectedId(list[0].id);
+        const matchIdParam = searchParams.get("matchId");
+        if (matchIdParam) {
+          // Accept any row id of the pair (e.g. a legacy duplicate id passed
+          // via a deep link) — the canonical thread is still opened.
+          const target = list.find(u => u.matchIds.includes(matchIdParam) || u.matchId === matchIdParam);
+          if (target) { setSelectedId(target.id); setMobileChatOpen(true); }
+        } else if (list.length > 0) {
+          setSelectedId(list[0].id);
+        }
+      } catch (e) {
+        // Missing/invalid Supabase config or a failed request — show the
+        // empty inbox instead of crashing the layout.
+        console.warn("[Inbox] boot failed:", (e as Error).message);
+        setMatches([]);
+        setLoadingList(false);
       }
-    });
+    })();
   // loadMatches and searchParams are stable — intentionally only run on mount
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -227,14 +266,17 @@ export function InboxClient() {
         const user = currentMatches.find(u => u.id === selectedId);
         if (!user) return currentMatches;
 
-        const matchId = user.matchId;
+        // Canonical thread id (oldest row of the pair) plus any legacy
+        // duplicate row ids, so history from both users is always visible.
+        // New messages are always written to the canonical id (user.matchId).
+        const threadIds = user.matchIds?.length ? user.matchIds : [user.matchId];
 
         // ── Fetch messages (shows spinner only on initial thread open) ──
         setLoadingMsgs(true);
         supabase
           .from("messages")
           .select("id,sender_id,content,is_read,created_at")
-          .eq("match_id", matchId)
+          .in("match_id", threadIds)
           .order("created_at", { ascending: true })
           .then(({ data, error }) => {
             if (error) console.error("messages.select:", error.message);
@@ -242,59 +284,66 @@ export function InboxClient() {
             setLoadingMsgs(false);
           });
 
-        // ── Mark received messages as read ──
+        // ── Mark received messages as read across every row of the pair ──
         supabase
           .from("messages")
           .update({ is_read: true })
-          .eq("match_id", matchId)
+          .in("match_id", threadIds)
           .neq("sender_id", meId)
           .eq("is_read", false)
           .then(() => {
             setMatches(prev => prev.map(m =>
-              m.matchId === matchId ? { ...m, unreadCount: 0 } : m
+              m.id === user.id ? { ...m, unreadCount: 0 } : m
             ));
           });
 
-        // ── Set up realtime subscription ──
+        // ── Set up realtime subscription (one listener per row id) ──
         // Tear down any previous channel first
         if (realtimeRef.current) {
           supabase.removeChannel(realtimeRef.current);
           realtimeRef.current = null;
         }
 
-        const ch = supabase
-          .channel(`msgs-${matchId}`)
-          .on(
-            "postgres_changes",
-            { event: "INSERT", schema: "public", table: "messages", filter: `match_id=eq.${matchId}` },
-            (payload) => {
-              const newMsg = payload.new as ChatMessage;
+        const onInsert = (payload: { new: Record<string, unknown> }) => {
+          const newMsg = payload.new as unknown as ChatMessage;
 
-              // Append only if not already present (deduplicates with optimistic temp-* message)
-              setMessages(prev => {
-                if (prev.some(m => m.id === newMsg.id)) return prev;
-                const optIdx = prev.findIndex(
-                  m => m.id.startsWith("temp-") && m.content === newMsg.content && m.sender_id === newMsg.sender_id
-                );
-                if (optIdx !== -1) {
-                  const next = [...prev];
-                  next[optIdx] = { ...newMsg };
-                  return next;
-                }
-                return [...prev, newMsg];
-              });
-
-              // Mark read immediately if the message is from the other person
-              const myId = meIdRef.current;
-              if (newMsg.sender_id !== myId) {
-                supabase
-                  .from("messages")
-                  .update({ is_read: true })
-                  .eq("id", newMsg.id)
-                  .then(() => {});
-              }
+          // Append only if not already present (deduplicates with optimistic temp-* / opt-* messages)
+          setMessages(prev => {
+            if (prev.some(m => m.id === newMsg.id)) return prev;
+            const optIdx = prev.findIndex(
+              m =>
+                (m.id.startsWith("temp-") || m.id.startsWith("opt-")) &&
+                m.content === newMsg.content &&
+                m.sender_id === newMsg.sender_id
+            );
+            if (optIdx !== -1) {
+              const next = [...prev];
+              next[optIdx] = { ...newMsg };
+              return next;
             }
+            return [...prev, newMsg];
+          });
+
+          // Mark read immediately if the message is from the other person
+          const myId = meIdRef.current;
+          if (newMsg.sender_id !== myId) {
+            supabase
+              .from("messages")
+              .update({ is_read: true })
+              .eq("id", newMsg.id)
+              .then(() => {});
+          }
+        };
+
+        // One INSERT listener per row id of the pair, all on a single channel.
+        let ch = supabase.channel(`msgs-${threadIds.join("__")}`);
+        for (const id of threadIds) {
+          ch = ch.on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "messages", filter: `match_id=eq.${id}` },
+            onInsert,
           );
+        }
 
         ch.subscribe();
         realtimeRef.current = ch;
@@ -572,6 +621,7 @@ export function InboxClient() {
                   ) : (
                     <div className="space-y-3">
                       {messages.map(msg => {
+                        // My messages → right (pink); the other user's → left (gray).
                         const isMe = msg.sender_id === meId;
                         return (
                           <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
