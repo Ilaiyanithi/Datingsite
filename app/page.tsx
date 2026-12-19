@@ -187,12 +187,34 @@ export default function HomePage() {
 
   const fetchProfiles = useCallback(async (uid: string) => {
     setLoading(true);
+    // 1. Query matches table for all already-matched rows involving currentUser
+    const { data: matchedRows, error: matchErr } = await supabase
+      .from("matches")
+      .select("sender_id,receiver_id")
+      .eq("status", "matched")
+      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`);
+    if (matchErr) {
+      setPageError(`Failed to load matches: ${matchErr.message}`);
+    }
+
+    // 2. Extract otherUserIds from matched rows
+    const matchedUserIds = new Set<string>();
+    for (const row of matchedRows ?? []) {
+      const otherId = row.sender_id === uid ? row.receiver_id : row.sender_id;
+      if (otherId) matchedUserIds.add(otherId as string);
+    }
+
+    // 3. Load profiles excluding currentUser.id and all matchedUserIds
     const { data, error } = await supabase
       .from("profiles")
       .select("id,name,age,city,relationship_status,bio,avatar_url")
       .neq("id", uid);
     if (error) setPageError(`Failed to load profiles: ${error.message}`);
-    setProfiles((data as Profile[]) ?? []);
+
+    const visibleProfiles = ((data as Profile[]) ?? []).filter(
+      (p) => !matchedUserIds.has(p.id)
+    );
+    setProfiles(visibleProfiles);
     setLoading(false);
   }, []);
 
@@ -277,7 +299,10 @@ export default function HomePage() {
             {filtered.map(p => (
               <ProfileCard key={p.id} profile={p} meId={meId}
                 myName={myName} myAvatarUrl={myAvatarUrl} myInitials={myInitials}
-                onMutual={(prof, mid) => setPopup({ profile:prof, matchId:mid })}
+                onMutual={(prof, mid) => {
+                  setProfiles(prev => prev.filter(item => item.id !== prof.id));
+                  setPopup({ profile:prof, matchId:mid });
+                }}
                 onError={setPageError}
               />
             ))}

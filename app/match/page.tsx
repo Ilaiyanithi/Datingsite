@@ -244,6 +244,26 @@ function MatchInner() {
   const loadAll = useCallback(async (uid: string) => {
     setLoading(true);
 
+    // 1. First query matches table for all rows where status = 'matched' and (sender_id = uid OR receiver_id = uid)
+    const { data: matchedRows, error: matchedErr } = await supabase
+      .from("matches")
+      .select("id,sender_id,receiver_id,status")
+      .eq("status", "matched")
+      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`);
+    if (matchedErr) {
+      setPageError(`Failed to load matches: ${matchedErr.message}`);
+    }
+
+    // 2. Extract otherUserIds from those matched rows
+    const matchedIds = new Map<string, string>(); // otherUserId → matchId
+    for (const row of matchedRows ?? []) {
+      const otherUserId = row.sender_id === uid ? row.receiver_id : row.sender_id;
+      if (otherUserId) {
+        matchedIds.set(otherUserId as string, row.id as string);
+      }
+    }
+
+    // 3. Load profiles and remaining match rows in parallel
     const [{ data: allProfiles }, { data: sentRows }, { data: receivedRows }] = await Promise.all([
       supabase.from("profiles").select("id,name,age,city,relationship_status,bio,avatar_url").neq("id",uid),
       supabase.from("matches").select("sender_id,receiver_id,status,id").eq("sender_id",uid),
@@ -259,23 +279,20 @@ function MatchInner() {
     // IDs of people who sent me pending requests
     const pendingFromIds = new Map<string, string>(); // senderId → matchId
     received.filter(r=>r.status==="pending").forEach(r => pendingFromIds.set(r.sender_id as string, r.id as string));
-    // Mutual match IDs
-    const matchedIds = new Map<string, string>(); // profileId → matchId
-    sent.filter(r=>r.status==="matched").forEach(r => matchedIds.set(r.receiver_id as string, r.id as string));
-    received.filter(r=>r.status==="matched").forEach(r => matchedIds.set(r.sender_id as string, r.id as string));
 
     const profileMap = new Map(profiles.map(p=>[p.id, p]));
 
-    // Discover deck: exclude people I've sent to, mutual matches, and pending requestors already seen
+    // Discover deck: exclude matched user IDs, people I've sent to, and pending requestors
     setDeck(profiles.filter(p =>
-      !sentToIds.has(p.id) &&
       !matchedIds.has(p.id) &&
+      !sentToIds.has(p.id) &&
       !pendingFromIds.has(p.id)
     ));
 
-    // Requests: pending from others to me
+    // Requests: pending from others to me (excluding already matched)
     const reqs: MatchRequest[] = [];
     for (const [sid, mid] of pendingFromIds) {
+      if (matchedIds.has(sid)) continue;
       const prof = profileMap.get(sid);
       if (prof) reqs.push({ matchId: mid, profile: prof });
     }
@@ -369,8 +386,13 @@ function MatchInner() {
       const matchId = await acceptMatchRequest(
         req.matchId, meId, myName, req.profile.id, req.profile.name
       );
-      setRequests(prev => prev.filter(r => r.matchId !== req.matchId));
-      setMyMatches(prev => [...prev, { matchId, profile: req.profile }]);
+      setRequests(prev => prev.filter(r => r.matchId !== req.matchId && r.profile.id !== req.profile.id));
+      setDeck(prev => prev.filter(p => p.id !== req.profile.id));
+      setMyMatches(prev =>
+        prev.some(m => m.profile.id === req.profile.id)
+          ? prev
+          : [...prev, { matchId, profile: req.profile }]
+      );
       setPopup({ profile: req.profile, matchId });
     } catch (e) {
       setPageError((e as Error).message);

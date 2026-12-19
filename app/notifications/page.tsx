@@ -1,15 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, MessageCircle, Bell, CheckCheck, Loader2, UserPlus } from "lucide-react";
 import SparksNav, { AuthGuard } from "../components/SparksNav";
 import { supabase } from "@/lib/supabase";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-
 // Exact schema: notifications(id, user_id, text, is_read, created_at)
-// No type/title/body/related_match_id — just text + is_read
 
 interface Notification {
   id: string;
@@ -18,42 +16,43 @@ interface Notification {
   created_at: string;
 }
 
-// Derive display intent from the text content
-function notifMeta(text: string): { icon: React.ReactNode; color: string; navTarget: string | null } {
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function notifMeta(text: string): {
+  icon: React.ReactNode;
+  color: string;
+  navTarget: string | null;
+} {
   const lower = text.toLowerCase();
   if (lower.includes("match request") || lower.includes("sent you")) {
     return {
-      icon: <UserPlus size={14}/>,
+      icon: <UserPlus size={14} />,
       color: "bg-purple-100 text-purple-500",
       navTarget: "/match?tab=requests",
     };
   }
-  if (lower.includes("it's a match") || lower.includes("can now message")) {
+  if (lower.includes("it's a match") || lower.includes("can now message") || lower.includes("accepted your")) {
     return {
-      icon: <Heart size={14} fill="currentColor"/>,
+      icon: <Heart size={14} fill="currentColor" />,
       color: "bg-rose-100 text-rose-500",
       navTarget: "/inbox",
     };
   }
   if (lower.includes("message")) {
     return {
-      icon: <MessageCircle size={14}/>,
+      icon: <MessageCircle size={14} />,
       color: "bg-blue-100 text-blue-500",
       navTarget: "/inbox",
     };
   }
-  return {
-    icon: <Bell size={14}/>,
-    color: "bg-gray-100 text-gray-500",
-    navTarget: null,
-  };
+  return { icon: <Bell size={14} />, color: "bg-gray-100 text-gray-500", navTarget: null };
 }
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
-  const mins  = Math.floor(diff/60000);
-  const hours = Math.floor(diff/3600000);
-  const days  = Math.floor(diff/86400000);
+  const mins  = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days  = Math.floor(diff / 86400000);
   if (mins  <  1) return "Just now";
   if (mins  < 60) return `${mins}m ago`;
   if (hours < 24) return `${hours}h ago`;
@@ -63,7 +62,9 @@ function timeAgo(iso: string): string {
 // ─── Row ─────────────────────────────────────────────────────────────────────
 
 function NotifRow({
-  notif, onRead, onClick,
+  notif,
+  onRead,
+  onClick,
 }: {
   notif: Notification;
   onRead: (id: string) => void;
@@ -94,7 +95,7 @@ function NotifRow({
         )}
       </div>
       {!notif.is_read && (
-        <span className="flex-shrink-0 mt-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white"/>
+        <span className="flex-shrink-0 mt-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
       )}
     </li>
   );
@@ -106,99 +107,147 @@ export default function NotificationsPage() {
   const router = useRouter();
   const [notifs,  setNotifs]  = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+
+  // ── Load from DB ────────────────────────────────────────────────────────
 
   const loadNotifs = useCallback(async () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setLoading(false); return; }
-    const { data } = await supabase
+
+    const { data, error } = await supabase
       .from("notifications")
-      .select("id,type,title,body,read,created_at,related_match_id")
+      .select("id, text, is_read, created_at")   // exact columns only
       .eq("user_id", user.id)
-      .order("created_at", { ascending:false });
+      .order("created_at", { ascending: false });
+
+    if (error) console.error("notifications.select:", error.message);
     setNotifs((data as Notification[]) ?? []);
     setLoading(false);
   }, []);
 
   useEffect(() => { loadNotifs(); }, [loadNotifs]);
 
-  // Real-time new notifications
-  useEffect(() => {
-    let uid = "";
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return;
-      uid = user.id;
-      const ch = supabase
-        .channel(`notifs:${uid}`)
-        .on("postgres_changes", {
-          event:"INSERT", schema:"public", table:"notifications",
-          filter:`user_id=eq.${uid}`,
-        }, (payload) => {
-          setNotifs(prev => [payload.new as Notification, ...prev]);
-        })
-        .subscribe();
-      return () => { supabase.removeChannel(ch); };
-    });
-  }, []);
+  // ── Real-time subscription ──────────────────────────────────────────────
+  // Build the channel BEFORE calling subscribe() so .on() runs first.
 
-  const unreadCount = notifs.filter(n=>!n.read).length;
-  const unread      = notifs.filter(n=>!n.read);
-  const read        = notifs.filter(n=> n.read);
+  useEffect(() => {
+    let cancelled = false;
+
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user || cancelled) return;
+      const uid = user.id;
+
+      // Always remove any previous channel first
+      if (channelRef.current) {
+        supabase.removeChannel(channelRef.current);
+        channelRef.current = null;
+      }
+
+      // Build → attach listener → subscribe (correct order)
+      const ch = supabase
+        .channel(`notifs-${uid}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "notifications",
+            filter: `user_id=eq.${uid}`,
+          },
+          (payload) => {
+            setNotifs((prev) => [payload.new as Notification, ...prev]);
+          }
+        );
+
+      ch.subscribe();
+      channelRef.current = ch;
+    });
+
+    return () => {
+      cancelled = true;
+      if (channelRef.current) {
+        supabase.removeChannel(channelRef.current);
+        channelRef.current = null;
+      }
+    };
+  }, []); // runs once on mount
+
+  // ── Derived ─────────────────────────────────────────────────────────────
+
+  const unreadCount = notifs.filter((n) => !n.is_read).length;
+  const unread      = notifs.filter((n) => !n.is_read);
+  const read        = notifs.filter((n) =>  n.is_read);
+
+  // ── Actions ─────────────────────────────────────────────────────────────
 
   async function markRead(id: string) {
-    setNotifs(prev => prev.map(n => n.id===id ? {...n, read:true} : n));
-    await supabase.from("notifications").update({ read:true }).eq("id", id);
+    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+    await supabase.from("notifications").update({ is_read: true }).eq("id", id);
   }
 
   async function markAllRead() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    setNotifs(prev => prev.map(n => ({...n, read:true})));
-    await supabase.from("notifications").update({ read:true }).eq("user_id", user.id);
+    setNotifs((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    await supabase.from("notifications").update({ is_read: true }).eq("user_id", user.id);
   }
 
   function handleClick(notif: Notification) {
-    if (notif.type === "match_request") {
+    const lower = notif.text.toLowerCase();
+    if (lower.includes("match request") || lower.includes("sent you")) {
       router.push("/match?tab=requests");
-    } else if (notif.type === "mutual_match" && notif.related_match_id) {
-      router.push(`/inbox?matchId=${notif.related_match_id}`);
-    } else if (notif.type === "mutual_match") {
+    } else if (
+      lower.includes("it's a match") ||
+      lower.includes("can now message") ||
+      lower.includes("accepted your")
+    ) {
       router.push("/inbox");
     }
   }
 
+  // ── Render ───────────────────────────────────────────────────────────────
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      <AuthGuard/>
-      <SparksNav notifCount={unreadCount}/>
+      <AuthGuard />
+      <SparksNav notifCount={unreadCount} />
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 py-8 pb-24 md:pb-10">
+
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-extrabold text-gray-900">Notifications</h1>
             {!loading && (
               <p className="text-sm text-gray-500 mt-0.5">
-                {unreadCount > 0
-                  ? <>You have <span className="font-semibold text-rose-500">{unreadCount} unread</span>.</>
-                  : "You're all caught up 🎉"}
+                {unreadCount > 0 ? (
+                  <>You have <span className="font-semibold text-rose-500">{unreadCount} unread</span>.</>
+                ) : (
+                  "You're all caught up 🎉"
+                )}
               </p>
             )}
           </div>
           {unreadCount > 0 && (
-            <button onClick={markAllRead}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-gray-200 text-sm font-medium text-gray-600 hover:border-rose-300 hover:text-rose-500 hover:bg-rose-50 transition-colors">
-              <CheckCheck size={15}/> Mark all as read
+            <button
+              onClick={markAllRead}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-gray-200
+                text-sm font-medium text-gray-600 hover:border-rose-300 hover:text-rose-500
+                hover:bg-rose-50 transition-colors"
+            >
+              <CheckCheck size={15} /> Mark all as read
             </button>
           )}
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center py-24">
-            <Loader2 size={32} className="animate-spin text-rose-400"/>
+            <Loader2 size={32} className="animate-spin text-rose-400" />
           </div>
         ) : notifs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-gray-400">
-            <Bell size={48} className="mb-4 opacity-30"/>
+            <Bell size={48} className="mb-4 opacity-30" />
             <p className="text-base font-medium">No notifications yet.</p>
             <p className="text-sm mt-1">We&apos;ll let you know when something happens.</p>
           </div>
@@ -209,7 +258,11 @@ export default function NotificationsPage() {
                 <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-100">
                   <span className="text-xs font-bold uppercase tracking-wider text-gray-400">New</span>
                 </div>
-                <ul>{unread.map(n => <NotifRow key={n.id} notif={n} onRead={markRead} onClick={handleClick}/>)}</ul>
+                <ul>
+                  {unread.map((n) => (
+                    <NotifRow key={n.id} notif={n} onRead={markRead} onClick={handleClick} />
+                  ))}
+                </ul>
               </div>
             )}
             {read.length > 0 && (
@@ -217,7 +270,11 @@ export default function NotificationsPage() {
                 <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-100">
                   <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Earlier</span>
                 </div>
-                <ul>{read.map(n => <NotifRow key={n.id} notif={n} onRead={markRead} onClick={handleClick}/>)}</ul>
+                <ul>
+                  {read.map((n) => (
+                    <NotifRow key={n.id} notif={n} onRead={markRead} onClick={handleClick} />
+                  ))}
+                </ul>
               </div>
             )}
           </div>

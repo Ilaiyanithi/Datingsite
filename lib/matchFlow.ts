@@ -1,23 +1,21 @@
 import { supabase } from "@/lib/supabase";
 
-// ─── Schema (exact column names) ─────────────────────────────────────────────
-// profiles   : id, name, age, city, bio, avatar_url, relationship_status
-// matches    : id, sender_id, receiver_id, status
-// notifications: id, user_id, text, is_read
-// messages   : id, match_id, sender_id, content
+// ─── Exact Supabase column names ──────────────────────────────────────────────
+// profiles      : id, name, age, city, bio, avatar_url, relationship_status
+// matches       : id, sender_id, receiver_id, status
+// notifications : id, user_id, text, is_read, created_at
+// messages      : id, match_id, sender_id, content, created_at
 
 export interface MatchResult {
   case: "sent" | "mutual";
   matchId: string;
-  error?: string;
 }
 
-/** Throws a formatted string so callers can surface it in the UI. */
 function dbErr(op: string, e: { message: string } | null): never {
   throw new Error(`[${op}] ${e?.message ?? "unknown error"}`);
 }
 
-// ─── Ensure caller has a profiles row (FK guard) ──────────────────────────────
+// ─── Profile guard ────────────────────────────────────────────────────────────
 
 export async function ensureProfile(userId: string): Promise<void> {
   const { data, error } = await supabase
@@ -26,10 +24,54 @@ export async function ensureProfile(userId: string): Promise<void> {
     .eq("id", userId)
     .maybeSingle();
   if (error) dbErr("profiles.select", error);
-  if (!data) throw new Error("Your profile is incomplete. Please save your profile before matching.");
+  if (!data) throw new Error("Complete your profile before matching.");
 }
 
-// ─── Case 1 / Case 2 match flow ───────────────────────────────────────────────
+// ─── Insert notification (safe – no upsert needed) ───────────────────────────
+
+async function insertNotif(userId: string, text: string) {
+  const { error } = await supabase
+    .from("notifications")
+    .insert({ user_id: userId, text, is_read: false });
+  if (error) dbErr("notifications.insert", error);
+}
+
+// ─── Insert a match row safely (insert, ignore duplicate) ────────────────────
+// Works even if the table has NO unique constraint on (sender_id, receiver_id).
+
+async function insertMatchRow(
+  senderId: string,
+  receiverId: string,
+  status: string,
+): Promise<string | null> {
+  // Check if a row already exists in this direction
+  const { data: existing } = await supabase
+    .from("matches")
+    .select("id")
+    .eq("sender_id", senderId)
+    .eq("receiver_id", receiverId)
+    .maybeSingle();
+
+  if (existing) {
+    // Row exists — just update status
+    await supabase
+      .from("matches")
+      .update({ status })
+      .eq("id", existing.id);
+    return existing.id;
+  }
+
+  // Insert fresh row
+  const { data, error } = await supabase
+    .from("matches")
+    .insert({ sender_id: senderId, receiver_id: receiverId, status })
+    .select("id")
+    .single();
+  if (error) dbErr("matches.insert", error);
+  return data?.id ?? null;
+}
+
+// ─── Main match flow ──────────────────────────────────────────────────────────
 
 export async function runMatchFlow(
   senderId: string,
@@ -37,74 +79,43 @@ export async function runMatchFlow(
   receiverId: string,
   receiverName: string,
 ): Promise<MatchResult> {
-
-  // Guard: sender must have a profiles row
   await ensureProfile(senderId);
 
-  // Check if receiver already sent a pending request to us
-  const { data: existing, error: chkErr } = await supabase
+  // Check if receiver already sent us a pending or matched request
+  const { data: reverse, error: chkErr } = await supabase
     .from("matches")
     .select("id, status")
     .eq("sender_id", receiverId)
     .eq("receiver_id", senderId)
     .maybeSingle();
-  if (chkErr) dbErr("matches.select (reverse check)", chkErr);
+  if (chkErr) dbErr("matches.select (reverse)", chkErr);
 
-  if (existing) {
+  if (reverse) {
     // ── CASE 2: mutual match ──────────────────────────────────────────────
+    // Update existing reverse row to matched
     const { error: upErr } = await supabase
       .from("matches")
       .update({ status: "matched" })
-      .eq("id", existing.id);
-    if (upErr) dbErr("matches.update (set matched)", upErr);
+      .eq("id", reverse.id);
+    if (upErr) dbErr("matches.update (reverse→matched)", upErr);
 
-    // Upsert our own direction too
-    const { error: upsErr } = await supabase
-      .from("matches")
-      .upsert(
-        { sender_id: senderId, receiver_id: receiverId, status: "matched" },
-        { onConflict: "sender_id,receiver_id" }
-      );
-    if (upsErr) dbErr("matches.upsert (our direction)", upsErr);
+    // Ensure our direction row also exists and is matched
+    await insertMatchRow(senderId, receiverId, "matched");
 
-    // Notifications — exact schema: user_id, text, is_read
-    const { error: nErr } = await supabase.from("notifications").insert([
-      {
-        user_id: senderId,
-        text: `It's a match! You and ${receiverName} can now message each other.`,
-        is_read: false,
-      },
-      {
-        user_id: receiverId,
-        text: `It's a match! You and ${senderName} can now message each other.`,
-        is_read: false,
-      },
-    ]);
-    if (nErr) dbErr("notifications.insert (mutual)", nErr);
+    // Mutual notifications
+    await insertNotif(senderId,  `It's a match! You and ${receiverName} can now message each other.`);
+    await insertNotif(receiverId, `It's a match! You and ${senderName} can now message each other.`);
 
-    return { case: "mutual", matchId: existing.id };
+    return { case: "mutual", matchId: reverse.id };
 
   } else {
     // ── CASE 1: first request ─────────────────────────────────────────────
-    const { data: inserted, error: insErr } = await supabase
-      .from("matches")
-      .upsert(
-        { sender_id: senderId, receiver_id: receiverId, status: "pending" },
-        { onConflict: "sender_id,receiver_id" }
-      )
-      .select("id")
-      .single();
-    if (insErr || !inserted) dbErr("matches.upsert (pending)", insErr);
+    const matchId = await insertMatchRow(senderId, receiverId, "pending");
 
     // Notify receiver
-    const { error: nErr } = await supabase.from("notifications").insert({
-      user_id: receiverId,
-      text: `${senderName} sent you a match request!`,
-      is_read: false,
-    });
-    if (nErr) dbErr("notifications.insert (request)", nErr);
+    await insertNotif(receiverId, `${senderName} sent you a match request!`);
 
-    return { case: "sent", matchId: inserted!.id };
+    return { case: "sent", matchId: matchId ?? "" };
   }
 }
 
@@ -117,36 +128,19 @@ export async function acceptMatchRequest(
   requesterId: string,
   requesterName: string,
 ): Promise<string> {
-
+  // Mark original row matched
   const { error: upErr } = await supabase
     .from("matches")
     .update({ status: "matched" })
     .eq("id", matchId);
   if (upErr) dbErr("matches.update (accept)", upErr);
 
-  // Reverse row so both directions are matched
-  const { error: upsErr } = await supabase
-    .from("matches")
-    .upsert(
-      { sender_id: acceptorId, receiver_id: requesterId, status: "matched" },
-      { onConflict: "sender_id,receiver_id" }
-    );
-  if (upsErr) dbErr("matches.upsert (reverse accept)", upsErr);
+  // Ensure reverse direction row
+  await insertMatchRow(acceptorId, requesterId, "matched");
 
-  // Notifications
-  const { error: nErr } = await supabase.from("notifications").insert([
-    {
-      user_id: acceptorId,
-      text: `It's a match! You and ${requesterName} can now message each other.`,
-      is_read: false,
-    },
-    {
-      user_id: requesterId,
-      text: `${acceptorName} accepted your request! You can now message each other.`,
-      is_read: false,
-    },
-  ]);
-  if (nErr) dbErr("notifications.insert (accept mutual)", nErr);
+  // Mutual notifications
+  await insertNotif(acceptorId,  `It's a match! You and ${requesterName} can now message each other.`);
+  await insertNotif(requesterId, `${acceptorName} accepted your request! You can now message each other.`);
 
   return matchId;
 }

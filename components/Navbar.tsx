@@ -1,46 +1,155 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Home, Heart, MessageCircle, User, LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useUserContext } from "@/app/components/UserContext";
 
+// ─── Nav link definitions ─────────────────────────────────────────────────────
+
 export const NAV_LINKS = [
-  { id: "home", href: "/", icon: <Home size={18} />, label: "Home" },
-  { id: "match", href: "/match", icon: <Heart size={18} />, label: "Match" },
-  { id: "inbox", href: "/inbox", icon: <MessageCircle size={18} />, label: "Inbox" },
-  {
-    id: "notifications",
-    href: "/notifications",
-    icon: <Bell size={18} />,
-    label: "Notifications",
-  },
-  { id: "profile", href: "/profile", icon: <User size={18} />, label: "Profile" },
+  { id: "home",          href: "/",             icon: <Home size={18} />,          label: "Home"          },
+  { id: "match",         href: "/match",         icon: <Heart size={18} />,         label: "Match"         },
+  { id: "inbox",         href: "/inbox",         icon: <MessageCircle size={18} />, label: "Inbox"         },
+  { id: "notifications", href: "/notifications", icon: <Bell size={18} />,          label: "Notifications" },
+  { id: "profile",       href: "/profile",       icon: <User size={18} />,          label: "Profile"       },
 ];
 
 export const MOBILE_NAV_LINKS = [
-  { id: "home", href: "/", icon: <Home size={22} />, label: "Home" },
-  { id: "match", href: "/match", icon: <Heart size={22} />, label: "Match" },
-  { id: "inbox", href: "/inbox", icon: <MessageCircle size={22} />, label: "Inbox" },
-  {
-    id: "notifications",
-    href: "/notifications",
-    icon: <Bell size={22} />,
-    label: "Alerts",
-  },
-  { id: "profile", href: "/profile", icon: <User size={22} />, label: "Profile" },
+  { id: "home",          href: "/",             icon: <Home size={22} />,          label: "Home"    },
+  { id: "match",         href: "/match",         icon: <Heart size={22} />,         label: "Match"   },
+  { id: "inbox",         href: "/inbox",         icon: <MessageCircle size={22} />, label: "Inbox"   },
+  { id: "notifications", href: "/notifications", icon: <Bell size={22} />,          label: "Alerts"  },
+  { id: "profile",       href: "/profile",       icon: <User size={22} />,          label: "Profile" },
 ];
 
 const HIDDEN_ROUTES = new Set(["/login", "/signup"]);
 
-// ─── Avatar widget ────────────────────────────────────────────────────────────
-// Shows photo if available, otherwise initials in a rose gradient circle.
+// ─── Live badge counts hook ───────────────────────────────────────────────────
+
+function useLiveBadges(externalInboxUnread?: number) {
+  const [inboxUnread, setInboxUnread]   = useState(externalInboxUnread ?? 0);
+  const [notifUnread, setNotifUnread]   = useState(0);
+  const inboxChRef  = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const notifChRef  = useRef<ReturnType<typeof supabase.channel> | null>(null);
+
+  // Prefer the value passed from InboxClient (more accurate) if provided
+  useEffect(() => {
+    if (externalInboxUnread !== undefined) setInboxUnread(externalInboxUnread);
+  }, [externalInboxUnread]);
+
+  useEffect(() => {
+    let uid = "";
+
+    async function fetchCounts(userId: string) {
+      uid = userId;
+
+      // Unread messages sent to me across all my matched threads
+      // Only run if no external value is being passed
+      if (externalInboxUnread === undefined) {
+        // Get match ids where I'm involved
+        const [{ data: sent }, { data: received }] = await Promise.all([
+          supabase.from("matches").select("id").eq("sender_id", userId).eq("status", "matched"),
+          supabase.from("matches").select("id").eq("receiver_id", userId).eq("status", "matched"),
+        ]);
+        const allMatchIds = [
+          ...(sent ?? []).map(r => r.id as string),
+          ...(received ?? []).map(r => r.id as string),
+        ];
+        if (allMatchIds.length > 0) {
+          const { count } = await supabase
+            .from("messages")
+            .select("id", { count: "exact", head: true })
+            .in("match_id", allMatchIds)
+            .neq("sender_id", userId)
+            .eq("is_read", false);
+          setInboxUnread(count ?? 0);
+        }
+      }
+
+      // Unread notifications
+      const { count: nCount } = await supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("is_read", false);
+      setNotifUnread(nCount ?? 0);
+
+      // Real-time: new messages
+      if (inboxChRef.current) supabase.removeChannel(inboxChRef.current);
+      const msgCh = supabase
+        .channel(`navbar-msgs-${userId}`)
+        .on("postgres_changes", {
+          event: "INSERT", schema: "public", table: "messages",
+        }, (payload) => {
+          const msg = payload.new as { sender_id: string; is_read: boolean };
+          if (msg.sender_id !== userId && !msg.is_read) {
+            if (externalInboxUnread === undefined) {
+              setInboxUnread(n => n + 1);
+            }
+          }
+        })
+        .on("postgres_changes", {
+          event: "UPDATE", schema: "public", table: "messages",
+        }, () => {
+          // Re-fetch when messages are marked read
+          if (externalInboxUnread === undefined) fetchCounts(userId);
+        });
+      msgCh.subscribe();
+      inboxChRef.current = msgCh;
+
+      // Real-time: new notifications
+      if (notifChRef.current) supabase.removeChannel(notifChRef.current);
+      const notifCh = supabase
+        .channel(`navbar-notifs-${userId}`)
+        .on("postgres_changes", {
+          event: "INSERT", schema: "public", table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        }, () => {
+          setNotifUnread(n => n + 1);
+        })
+        .on("postgres_changes", {
+          event: "UPDATE", schema: "public", table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        }, () => {
+          fetchCounts(userId);
+        });
+      notifCh.subscribe();
+      notifChRef.current = notifCh;
+    }
+
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) fetchCounts(user.id);
+    });
+
+    return () => {
+      if (inboxChRef.current) supabase.removeChannel(inboxChRef.current);
+      if (notifChRef.current) supabase.removeChannel(notifChRef.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return { inboxUnread, notifUnread };
+}
+
+// ─── Small badge chip ─────────────────────────────────────────────────────────
+
+function Badge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="inline-flex items-center justify-center min-w-4 h-4 rounded-full
+      bg-rose-500 px-1 text-[10px] font-bold text-white leading-none">
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+// ─── Avatar ───────────────────────────────────────────────────────────────────
 
 function NavAvatar() {
   const { profile } = useUserContext();
-
   if (profile?.avatar_url) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -51,21 +160,18 @@ function NavAvatar() {
       />
     );
   }
-
   const initials = (profile?.name ?? "")
     .trim().split(/\s+/).filter(Boolean)
-    .map((w) => w[0].toUpperCase()).slice(0, 2).join("") || "?";
-
+    .map(w => w[0].toUpperCase()).slice(0, 2).join("") || "?";
   return (
-    <div className="w-9 h-9 rounded-full ring-2 ring-rose-200 bg-gradient-to-br from-rose-400 to-pink-500 flex items-center justify-center text-white text-xs font-bold select-none">
+    <div className="w-9 h-9 rounded-full ring-2 ring-rose-200 bg-gradient-to-br
+      from-rose-400 to-pink-500 flex items-center justify-center text-white text-xs font-bold select-none">
       {initials}
     </div>
   );
 }
 
-// ─── Auth guard ───────────────────────────────────────────────────────────────
-// Drop <AuthGuard /> at the top of any protected page to redirect
-// unauthenticated visitors to /login.
+// ─── AuthGuard ────────────────────────────────────────────────────────────────
 
 export function AuthGuard() {
   const router = useRouter();
@@ -79,14 +185,21 @@ export function AuthGuard() {
 
 // ─── Navbar ───────────────────────────────────────────────────────────────────
 
-export default function Navbar({ notifCount = 0 }: { notifCount?: number }) {
+export default function Navbar({
+  notifCount = 0,     // legacy prop — still accepted but badges come from live hook
+  inboxUnread,        // passed from InboxClient for exact count
+}: {
+  notifCount?: number;
+  inboxUnread?: number;
+}) {
   const pathname = usePathname();
-  const router = useRouter();
+  const router   = useRouter();
+  const { inboxUnread: liveInbox, notifUnread: liveNotif } = useLiveBadges(inboxUnread);
 
-  // Hide navigation bar on /login and /signup
-  if (HIDDEN_ROUTES.has(pathname)) {
-    return null;
-  }
+  // Also account for the legacy notifCount prop for pages that pass it
+  const notifBadge = Math.max(liveNotif, notifCount);
+
+  if (HIDDEN_ROUTES.has(pathname)) return null;
 
   async function handleLogout() {
     await supabase.auth.signOut();
@@ -98,24 +211,29 @@ export default function Navbar({ notifCount = 0 }: { notifCount?: number }) {
       {/* ── DESKTOP TOP NAVBAR ── */}
       <header className="hidden md:flex sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
         <div className="max-w-7xl mx-auto w-full px-6 lg:px-8 flex items-center justify-between h-16">
+
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 flex-shrink-0">
             <span className="text-2xl">💘</span>
-            <span className="text-xl font-extrabold tracking-tight text-rose-500">
-              Sparks
-            </span>
+            <span className="text-xl font-extrabold tracking-tight text-rose-500">Sparks</span>
           </Link>
 
-          {/* Nav links */}
+          {/* Nav links with badges */}
           <nav className="flex items-center gap-1" aria-label="Main navigation">
-            {NAV_LINKS.map((link) => {
+            {NAV_LINKS.map(link => {
               const active = pathname === link.href;
+              const badge  = link.id === "inbox"
+                ? liveInbox
+                : link.id === "notifications"
+                  ? notifBadge
+                  : 0;
               return (
                 <Link
                   key={link.id}
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+                  className={`relative flex items-center gap-1.5 px-4 py-2 rounded-full text-sm
+                    font-medium transition-colors ${
                     active
                       ? "bg-rose-50 text-rose-500"
                       : "text-gray-500 hover:text-gray-800 hover:bg-gray-50"
@@ -123,6 +241,11 @@ export default function Navbar({ notifCount = 0 }: { notifCount?: number }) {
                 >
                   {link.icon}
                   {link.label}
+                  {badge > 0 && (
+                    <span className="ml-0.5">
+                      <Badge count={badge} />
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -136,8 +259,8 @@ export default function Navbar({ notifCount = 0 }: { notifCount?: number }) {
               aria-label="Notifications"
             >
               <Bell size={20} className="text-gray-600" />
-              {notifCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
+              {notifBadge > 0 && (
+                <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
               )}
             </Link>
 
@@ -147,7 +270,8 @@ export default function Navbar({ notifCount = 0 }: { notifCount?: number }) {
 
             <button
               onClick={handleLogout}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium text-gray-500 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium
+                text-gray-500 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
               aria-label="Logout"
             >
               <LogOut size={16} />
@@ -162,11 +286,8 @@ export default function Navbar({ notifCount = 0 }: { notifCount?: number }) {
         <div className="flex items-center justify-between px-4 py-3">
           <Link href="/" className="flex items-center gap-2">
             <span className="text-2xl">💘</span>
-            <span className="text-xl font-extrabold tracking-tight text-rose-500">
-              Sparks
-            </span>
+            <span className="text-xl font-extrabold tracking-tight text-rose-500">Sparks</span>
           </Link>
-
           <div className="flex items-center gap-1">
             <Link
               href="/notifications"
@@ -174,11 +295,10 @@ export default function Navbar({ notifCount = 0 }: { notifCount?: number }) {
               aria-label="Notifications"
             >
               <Bell size={22} className="text-gray-700" />
-              {notifCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white" />
+              {notifBadge > 0 && (
+                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white" />
               )}
             </Link>
-
             <button
               onClick={handleLogout}
               className="p-2 rounded-full text-gray-500 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
@@ -196,19 +316,33 @@ export default function Navbar({ notifCount = 0 }: { notifCount?: number }) {
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-100 shadow-[0_-2px_12px_rgba(0,0,0,0.06)]"
       >
         <div className="flex">
-          {MOBILE_NAV_LINKS.map((tab) => {
+          {MOBILE_NAV_LINKS.map(tab => {
             const active = pathname === tab.href;
+            const badge  = tab.id === "inbox"
+              ? liveInbox
+              : tab.id === "notifications"
+                ? notifBadge
+                : 0;
             return (
               <Link
                 key={tab.id}
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex-1 flex flex-col items-center justify-center py-3 gap-0.5 transition-colors relative ${
+                className={`flex-1 flex flex-col items-center justify-center py-3 gap-0.5
+                  transition-colors relative ${
                   active ? "text-rose-500" : "text-gray-400 hover:text-gray-600"
                 }`}
                 aria-label={tab.label}
               >
-                {tab.icon}
+                <div className="relative">
+                  {tab.icon}
+                  {badge > 0 && (
+                    <span className="absolute -top-1 -right-2 min-w-4 h-4 rounded-full bg-rose-500
+                      flex items-center justify-center px-0.5 text-[9px] font-bold text-white">
+                      {badge > 9 ? "9+" : badge}
+                    </span>
+                  )}
+                </div>
                 <span className="text-[10px] font-medium">{tab.label}</span>
                 {active && (
                   <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-0.5 bg-rose-500 rounded-full" />
