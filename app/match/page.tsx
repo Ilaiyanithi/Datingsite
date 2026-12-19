@@ -244,17 +244,35 @@ function MatchInner() {
   const loadAll = useCallback(async (uid: string) => {
     setLoading(true);
 
-    // 1. First query matches table for all rows where status = 'matched' and (sender_id = uid OR receiver_id = uid)
-    const { data: matchedRows, error: matchedErr } = await supabase
-      .from("matches")
-      .select("id,sender_id,receiver_id,status")
-      .eq("status", "matched")
-      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`);
+    // Fetch current user profile, matched rows, all profiles, sent & received rows in parallel
+    const [
+      { data: me },
+      { data: matchedRows, error: matchedErr },
+      { data: allProfiles },
+      { data: sentRows },
+      { data: receivedRows },
+    ] = await Promise.all([
+      supabase.from("profiles").select("name,avatar_url").eq("id", uid).single(),
+      supabase
+        .from("matches")
+        .select("id,sender_id,receiver_id,status")
+        .eq("status", "matched")
+        .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`),
+      supabase.from("profiles").select("id,name,age,city,relationship_status,bio,avatar_url").neq("id", uid),
+      supabase.from("matches").select("sender_id,receiver_id,status,id").eq("sender_id", uid),
+      supabase.from("matches").select("sender_id,receiver_id,status,id").eq("receiver_id", uid),
+    ]);
+
+    if (me) {
+      setMyName(me.name ?? "");
+      setMyAvatarUrl(me.avatar_url);
+    }
+
     if (matchedErr) {
       setPageError(`Failed to load matches: ${matchedErr.message}`);
     }
 
-    // 2. Extract otherUserIds from those matched rows
+    // Extract otherUserIds from matched rows
     const matchedIds = new Map<string, string>(); // otherUserId → matchId
     for (const row of matchedRows ?? []) {
       const otherUserId = row.sender_id === uid ? row.receiver_id : row.sender_id;
@@ -262,13 +280,6 @@ function MatchInner() {
         matchedIds.set(otherUserId as string, row.id as string);
       }
     }
-
-    // 3. Load profiles and remaining match rows in parallel
-    const [{ data: allProfiles }, { data: sentRows }, { data: receivedRows }] = await Promise.all([
-      supabase.from("profiles").select("id,name,age,city,relationship_status,bio,avatar_url").neq("id",uid),
-      supabase.from("matches").select("sender_id,receiver_id,status,id").eq("sender_id",uid),
-      supabase.from("matches").select("sender_id,receiver_id,status,id").eq("receiver_id",uid),
-    ]);
 
     const profiles = (allProfiles as Profile[]) ?? [];
     const sent     = sentRows ?? [];
@@ -309,11 +320,9 @@ function MatchInner() {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) return;
       setMeId(user.id);
-      const { data: me } = await supabase.from("profiles").select("name,avatar_url").eq("id",user.id).single();
-      if (me) { setMyName(me.name??""); setMyAvatarUrl(me.avatar_url); }
       loadAll(user.id);
     });
   }, [loadAll]);

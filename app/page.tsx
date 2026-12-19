@@ -185,31 +185,40 @@ export default function HomePage() {
 
   const myInitials = myName.trim().split(/\s+/).map(w=>w[0]?.toUpperCase()??"").slice(0,2).join("")||"?";
 
-  const fetchProfiles = useCallback(async (uid: string) => {
+  const fetchHomeData = useCallback(async (uid: string) => {
     setLoading(true);
-    // 1. Query matches table for all already-matched rows involving currentUser
-    const { data: matchedRows, error: matchErr } = await supabase
-      .from("matches")
-      .select("sender_id,receiver_id")
-      .eq("status", "matched")
-      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`);
-    if (matchErr) {
-      setPageError(`Failed to load matches: ${matchErr.message}`);
+    // Fetch current user profile, matched rows, and discoverable profiles in parallel
+    const [
+      { data: me, error: meErr },
+      { data: matchedRows, error: matchErr },
+      { data, error },
+    ] = await Promise.all([
+      supabase.from("profiles").select("name,avatar_url").eq("id", uid).single(),
+      supabase
+        .from("matches")
+        .select("sender_id,receiver_id")
+        .eq("status", "matched")
+        .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`),
+      supabase
+        .from("profiles")
+        .select("id,name,age,city,relationship_status,bio,avatar_url")
+        .neq("id", uid),
+    ]);
+
+    if (meErr) setPageError(`Could not load your profile: ${meErr.message}`);
+    if (me) {
+      setMyName(me.name ?? "");
+      setMyAvatarUrl(me.avatar_url);
     }
 
-    // 2. Extract otherUserIds from matched rows
+    if (matchErr) setPageError(`Failed to load matches: ${matchErr.message}`);
+    if (error) setPageError(`Failed to load profiles: ${error.message}`);
+
     const matchedUserIds = new Set<string>();
     for (const row of matchedRows ?? []) {
       const otherId = row.sender_id === uid ? row.receiver_id : row.sender_id;
       if (otherId) matchedUserIds.add(otherId as string);
     }
-
-    // 3. Load profiles excluding currentUser.id and all matchedUserIds
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id,name,age,city,relationship_status,bio,avatar_url")
-      .neq("id", uid);
-    if (error) setPageError(`Failed to load profiles: ${error.message}`);
 
     const visibleProfiles = ((data as Profile[]) ?? []).filter(
       (p) => !matchedUserIds.has(p.id)
@@ -219,16 +228,12 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) return;
       setMeId(user.id);
-      const { data: me, error: meErr } = await supabase
-        .from("profiles").select("name,avatar_url").eq("id",user.id).single();
-      if (meErr) setPageError(`Could not load your profile: ${meErr.message}`);
-      if (me) { setMyName(me.name ?? ""); setMyAvatarUrl(me.avatar_url); }
-      fetchProfiles(user.id);
+      fetchHomeData(user.id);
     });
-  }, [fetchProfiles]);
+  }, [fetchHomeData]);
 
   const filtered = activeFilter === "All"
     ? profiles

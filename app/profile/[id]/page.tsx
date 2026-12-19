@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -61,6 +61,27 @@ function getInitials(name: string) {
 }
 
 export default function PublicProfilePage() {
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      <AuthGuard />
+      <Navbar />
+      <Suspense
+        fallback={
+          <main className="flex-1 max-w-2xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 pb-24 md:pb-12">
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-gray-100 bg-white py-24 shadow-sm">
+              <Loader2 className="h-8 w-8 animate-spin text-rose-400" aria-hidden="true" />
+              <p className="mt-3 text-sm font-medium text-gray-500">Loading profile...</p>
+            </div>
+          </main>
+        }
+      >
+        <PublicProfileContent />
+      </Suspense>
+    </div>
+  );
+}
+
+function PublicProfileContent() {
   const params = useParams();
   const id = typeof params?.id === "string" ? params.id : Array.isArray(params?.id) ? params.id[0] : "";
 
@@ -138,10 +159,6 @@ export default function PublicProfilePage() {
       : "bg-rose-50 text-rose-600 border-rose-200";
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <AuthGuard />
-      <Navbar />
-
       <main className="flex-1 max-w-2xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 pb-24 md:pb-12">
         {/* Back button */}
         <div className="mb-5">
@@ -257,6 +274,5 @@ export default function PublicProfilePage() {
           </article>
         )}
       </main>
-    </div>
   );
 }

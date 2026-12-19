@@ -108,18 +108,19 @@ export function InboxClient() {
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [loadingList,    setLoadingList]    = useState(true);
   const [loadingMsgs,    setLoadingMsgs]    = useState(false);
-  const [sending,        setSending]        = useState(false);
   const [sendError,      setSendError]      = useState<string | null>(null);
 
   // Stable refs — never cause re-renders
-  const meIdRef        = useRef("");
-  const myNameRef      = useRef("");
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const realtimeRef    = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const meIdRef              = useRef("");
+  const myNameRef            = useRef("");
+  const matchesRef           = useRef<MatchedUser[]>([]);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const realtimeRef          = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   // Keep refs in sync with state
-  useEffect(() => { meIdRef.current   = meId;   }, [meId]);
-  useEffect(() => { myNameRef.current = myName; }, [myName]);
+  useEffect(() => { meIdRef.current    = meId;    }, [meId]);
+  useEffect(() => { myNameRef.current  = myName;  }, [myName]);
+  useEffect(() => { matchesRef.current = matches; }, [matches]);
 
   const totalUnread = matches.reduce((s, m) => s + m.unreadCount, 0);
 
@@ -183,18 +184,20 @@ export function InboxClient() {
   // ── On mount: boot ────────────────────────────────────────────────────────
 
   useEffect(() => {
+    // Run profile name lookup and match list loading in parallel
     supabase.auth.getUser().then(async ({ data: { user } }) => {
       if (!user) return;
       setMeId(user.id);
       meIdRef.current = user.id;
 
-      const { data: me } = await supabase
-        .from("profiles").select("name").eq("id", user.id).single();
+      const [{ data: me }, list] = await Promise.all([
+        supabase.from("profiles").select("name").eq("id", user.id).single(),
+        loadMatches(user.id),
+      ]);
+
       const name = me?.name ?? "Someone";
       setMyName(name);
       myNameRef.current = name;
-
-      const list = await loadMatches(user.id);
 
       const matchIdParam = searchParams.get("matchId");
       if (matchIdParam) {
@@ -267,19 +270,16 @@ export function InboxClient() {
             (payload) => {
               const newMsg = payload.new as ChatMessage;
 
-              // Append only if not already present (deduplicates with optimistic message)
+              // Append only if not already present (deduplicates with optimistic temp-* message)
               setMessages(prev => {
                 if (prev.some(m => m.id === newMsg.id)) return prev;
-                // Replace optimistic placeholder if content matches
-                const hasOptimistic = prev.some(
-                  m => m.id.startsWith("opt-") && m.content === newMsg.content && m.sender_id === newMsg.sender_id
+                const optIdx = prev.findIndex(
+                  m => m.id.startsWith("temp-") && m.content === newMsg.content && m.sender_id === newMsg.sender_id
                 );
-                if (hasOptimistic) {
-                  return prev.map(m =>
-                    m.id.startsWith("opt-") && m.content === newMsg.content && m.sender_id === newMsg.sender_id
-                      ? { ...newMsg }
-                      : m
-                  );
+                if (optIdx !== -1) {
+                  const next = [...prev];
+                  next[optIdx] = { ...newMsg };
+                  return next;
                 }
                 return [...prev, newMsg];
               });
@@ -314,77 +314,82 @@ export function InboxClient() {
     };
   }, [meId, selectedId]); // ← ONLY these two; never `matches`
 
-  // ── Auto-scroll to bottom ─────────────────────────────────────────────────
+  // ── Auto-scroll only the internal messages container ──────────────────────
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]); // length change — not full messages array reference
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [messages.length, selectedId]); // scroll only when messages change or thread switches
 
-  // ── Send message ──────────────────────────────────────────────────────────
+  // ── Instant optimistic send message (zero blocking) ───────────────────────
 
-  async function handleSend(e: FormEvent) {
-    e.preventDefault(); // prevents any page reload
+  function handleSend(e: FormEvent) {
+    e.preventDefault();
 
     const text = draftMessage.trim();
-    if (!text || !selectedId || !meIdRef.current || sending) return;
+    const myId = meIdRef.current;
+    if (!text || !selectedId || !myId) return;
 
-    // Look up matchedUser synchronously from current state
-    let matchedUser: MatchedUser | undefined;
-    setMatches(curr => { matchedUser = curr.find(u => u.id === selectedId); return curr; });
-    // If setMatches callback hasn't run yet, fall back to React-synced state read
+    const matchedUser = matchesRef.current.find(u => u.id === selectedId);
     if (!matchedUser) return;
 
-    setSending(true);
-    setSendError(null);
-
-    // 1. Clear input immediately so the box feels responsive
-    setDraftMessage("");
-
-    // 2. Optimistic message — appears instantly, no spinner, no flicker
-    const tempId = `opt-${Date.now()}`;
+    // 1. Clear input & show message instantaneously (never disable input)
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const optimisticMsg: ChatMessage = {
       id: tempId,
-      sender_id: meIdRef.current,
-      content:   text,
-      is_read:   false,
+      sender_id: myId,
+      content: text,
+      is_read: false,
       created_at: new Date().toISOString(),
     };
+
+    setDraftMessage("");
+    setSendError(null);
     setMessages(prev => [...prev, optimisticMsg]);
 
-    // 3. Insert into Supabase
-    const { data: inserted, error: msgErr } = await supabase
+    // 2. Persist to Supabase in the background without blocking UI
+    supabase
       .from("messages")
       .insert({
-        match_id:  matchedUser.matchId,
-        sender_id: meIdRef.current,
-        content:   text,
-        is_read:   false,
+        match_id: matchedUser.matchId,
+        sender_id: myId,
+        content: text,
+        is_read: false,
       })
       .select("id,sender_id,content,is_read,created_at")
-      .single();
+      .single()
+      .then(({ data: inserted, error: msgErr }) => {
+        if (msgErr) {
+          // Roll back only the failed optimistic message and show error toast
+          setMessages(prev => prev.filter(m => m.id !== tempId));
+          setSendError(`Message failed to send: ${msgErr.message}`);
+          return;
+        }
+        if (inserted) {
+          const realMsg = inserted as ChatMessage;
+          setMessages(prev => {
+            // If Realtime already inserted the real DB row, just drop the temp copy
+            if (prev.some(m => m.id === realMsg.id)) {
+              return prev.filter(m => m.id !== tempId);
+            }
+            return prev.map(m => (m.id === tempId ? realMsg : m));
+          });
+        }
+      });
 
-    if (msgErr) {
-      // Roll back optimistic message, restore draft
-      setMessages(prev => prev.filter(m => m.id !== tempId));
-      setDraftMessage(text);
-      setSendError(`Send failed: ${msgErr.message}`);
-      setSending(false);
-      return;
-    }
-
-    // 4. Replace optimistic placeholder with real DB row (gets real id + created_at)
-    if (inserted) {
-      setMessages(prev => prev.map(m => m.id === tempId ? (inserted as ChatMessage) : m));
-    }
-
-    // 5. Notify the receiver — fire and forget, never block UI
-    supabase.from("notifications").insert({
-      user_id: matchedUser.id,
-      text:    `${myNameRef.current} sent you a message`,
-      is_read: false,
-    }).then(() => {});
-
-    setSending(false);
+    // 3. Fire notification asynchronously without blocking
+    supabase
+      .from("notifications")
+      .insert({
+        user_id: matchedUser.id,
+        text: `${myNameRef.current || "Someone"} sent you a message`,
+        is_read: false,
+      })
+      .then(() => {});
   }
 
   // ── Derived ───────────────────────────────────────────────────────────────
@@ -398,18 +403,18 @@ export function InboxClient() {
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex min-h-screen flex-col bg-gray-50">
+    <div className="flex h-dvh flex-col overflow-hidden bg-gray-50">
       <Navbar notifCount={totalUnread} inboxUnread={totalUnread} />
 
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-0 pb-16 sm:px-6 sm:py-6 md:pb-6">
-        <div className="flex flex-1 overflow-hidden border-gray-100 bg-white
-          sm:h-[calc(100vh-7.5rem)] sm:min-h-[540px] sm:rounded-3xl sm:border sm:shadow-sm">
+      <main className="mx-auto flex h-[calc(100dvh-64px)] w-full max-w-7xl flex-1 min-h-0 flex-col overflow-hidden px-0 pb-16 sm:px-6 sm:py-4 md:pb-4">
+        <div className="flex h-full min-h-0 flex-1 overflow-hidden border-gray-100 bg-white
+          sm:rounded-3xl sm:border sm:shadow-sm">
 
           {/* ── SIDEBAR ── */}
           <aside className={`${mobileChatOpen ? "hidden md:flex" : "flex"}
-            w-full flex-col border-r border-gray-100 md:w-[30%] md:min-w-[290px]`}>
+            h-full min-h-0 w-full flex-col overflow-hidden border-r border-gray-100 md:w-[30%] md:min-w-[290px]`}>
 
-            <div className="border-b border-gray-100 p-4">
+            <div className="shrink-0 border-b border-gray-100 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h1 className="text-base font-bold text-gray-900">Inbox</h1>
                 {totalUnread > 0 && (
@@ -433,7 +438,7 @@ export function InboxClient() {
               </div>
             </div>
 
-            <div className="flex-1 divide-y divide-gray-100 overflow-y-auto">
+            <div className="min-h-0 flex-1 divide-y divide-gray-100 overflow-y-auto">
               {loadingList ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="h-6 w-6 animate-spin text-rose-400" />
@@ -490,12 +495,12 @@ export function InboxClient() {
 
           {/* ── CHAT WINDOW ── */}
           <section className={`${mobileChatOpen ? "flex" : "hidden md:flex"}
-            min-w-0 flex-1 flex-col bg-white md:w-[70%]`}>
+            h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white md:w-[70%]`}>
 
             {selectedUser ? (
               <>
                 {/* Header */}
-                <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3.5 sm:px-6">
+                <div className="shrink-0 flex items-center justify-between border-b border-gray-100 px-4 py-3.5 sm:px-6">
                   <div className="flex min-w-0 items-center gap-3">
                     <button
                       type="button"
@@ -536,11 +541,16 @@ export function InboxClient() {
 
                 {/* Error banner */}
                 {sendError && (
-                  <ErrorBanner msg={sendError} onClose={() => setSendError(null)} />
+                  <div className="shrink-0">
+                    <ErrorBanner msg={sendError} onClose={() => setSendError(null)} />
+                  </div>
                 )}
 
                 {/* Messages */}
-                <div className="flex-1 overflow-y-auto bg-gray-50/50 px-4 py-5 sm:px-6">
+                <div
+                  ref={messagesContainerRef}
+                  className="min-h-0 flex-1 overflow-y-auto bg-gray-50/50 px-4 py-5 sm:px-6"
+                >
                   <div className="mb-5 flex justify-center">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200
                       bg-white px-3 py-1 text-[11px] font-medium text-gray-500">
@@ -580,7 +590,6 @@ export function InboxClient() {
                           </div>
                         );
                       })}
-                      <div ref={messagesEndRef} />
                     </div>
                   )}
                 </div>
@@ -588,7 +597,7 @@ export function InboxClient() {
                 {/* Composer */}
                 <form
                   onSubmit={handleSend}
-                  className="border-t border-gray-100 bg-white px-4 py-3 sm:px-6 sm:py-4"
+                  className="shrink-0 border-t border-gray-100 bg-white px-4 py-3 sm:px-6 sm:py-4"
                 >
                   <div className="flex items-center gap-2.5">
                     <input
@@ -609,16 +618,14 @@ export function InboxClient() {
                     />
                     <button
                       type="submit"
-                      disabled={!draftMessage.trim() || sending}
+                      disabled={!draftMessage.trim()}
                       className="flex h-11 shrink-0 items-center justify-center gap-1.5
                         rounded-full bg-rose-500 px-5 text-sm font-semibold text-white
                         shadow-sm hover:bg-rose-600 active:bg-rose-700
                         disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
                     >
-                      {sending
-                        ? <Loader2 className="h-4 w-4 animate-spin" />
-                        : <Send className="h-4 w-4" />}
-                      <span className="hidden sm:inline">{sending ? "…" : "Send"}</span>
+                      <Send className="h-4 w-4" />
+                      <span className="hidden sm:inline">Send</span>
                     </button>
                   </div>
                 </form>

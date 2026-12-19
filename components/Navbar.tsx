@@ -41,19 +41,25 @@ function useLiveBadges(externalInboxUnread?: number) {
   }, [externalInboxUnread]);
 
   useEffect(() => {
-    let uid = "";
+    let active = true;
 
     async function fetchCounts(userId: string) {
-      uid = userId;
+      // Run matches and unread notifications queries in parallel
+      const unreadNotifPromise = supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("is_read", false);
 
-      // Unread messages sent to me across all my matched threads
-      // Only run if no external value is being passed
       if (externalInboxUnread === undefined) {
-        // Get match ids where I'm involved
-        const [{ data: sent }, { data: received }] = await Promise.all([
+        const [{ data: sent }, { data: received }, { count: nCount }] = await Promise.all([
           supabase.from("matches").select("id").eq("sender_id", userId).eq("status", "matched"),
           supabase.from("matches").select("id").eq("receiver_id", userId).eq("status", "matched"),
+          unreadNotifPromise,
         ]);
+        if (!active) return;
+        setNotifUnread(nCount ?? 0);
+
         const allMatchIds = [
           ...(sent ?? []).map(r => r.id as string),
           ...(received ?? []).map(r => r.id as string),
@@ -65,22 +71,26 @@ function useLiveBadges(externalInboxUnread?: number) {
             .in("match_id", allMatchIds)
             .neq("sender_id", userId)
             .eq("is_read", false);
+          if (!active) return;
           setInboxUnread(count ?? 0);
+        } else {
+          setInboxUnread(0);
         }
+      } else {
+        const { count: nCount } = await unreadNotifPromise;
+        if (!active) return;
+        setNotifUnread(nCount ?? 0);
       }
+    }
 
-      // Unread notifications
-      const { count: nCount } = await supabase
-        .from("notifications")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .eq("is_read", false);
-      setNotifUnread(nCount ?? 0);
+    function subscribeChannels(userId: string) {
+      if (!active) return;
 
-      // Real-time: new messages
-      if (inboxChRef.current) supabase.removeChannel(inboxChRef.current);
+      const suffix = `${userId}-${Math.random().toString(36).slice(2, 8)}`;
+
+      // Real-time: new/updated messages (created once per mount)
       const msgCh = supabase
-        .channel(`navbar-msgs-${userId}`)
+        .channel(`navbar-msgs-${suffix}`)
         .on("postgres_changes", {
           event: "INSERT", schema: "public", table: "messages",
         }, (payload) => {
@@ -94,16 +104,17 @@ function useLiveBadges(externalInboxUnread?: number) {
         .on("postgres_changes", {
           event: "UPDATE", schema: "public", table: "messages",
         }, () => {
-          // Re-fetch when messages are marked read
-          if (externalInboxUnread === undefined) fetchCounts(userId);
-        });
-      msgCh.subscribe();
+          // Re-fetch counts only — never recreate channels here
+          if (externalInboxUnread === undefined) {
+            void fetchCounts(userId);
+          }
+        })
+        .subscribe();
       inboxChRef.current = msgCh;
 
-      // Real-time: new notifications
-      if (notifChRef.current) supabase.removeChannel(notifChRef.current);
+      // Real-time: new/updated notifications (created once per mount)
       const notifCh = supabase
-        .channel(`navbar-notifs-${userId}`)
+        .channel(`navbar-notifs-${suffix}`)
         .on("postgres_changes", {
           event: "INSERT", schema: "public", table: "notifications",
           filter: `user_id=eq.${userId}`,
@@ -114,19 +125,28 @@ function useLiveBadges(externalInboxUnread?: number) {
           event: "UPDATE", schema: "public", table: "notifications",
           filter: `user_id=eq.${userId}`,
         }, () => {
-          fetchCounts(userId);
-        });
-      notifCh.subscribe();
+          void fetchCounts(userId);
+        })
+        .subscribe();
       notifChRef.current = notifCh;
     }
 
     supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) fetchCounts(user.id);
+      if (!user || !active) return;
+      void fetchCounts(user.id);
+      subscribeChannels(user.id);
     });
 
     return () => {
-      if (inboxChRef.current) supabase.removeChannel(inboxChRef.current);
-      if (notifChRef.current) supabase.removeChannel(notifChRef.current);
+      active = false;
+      if (inboxChRef.current) {
+        supabase.removeChannel(inboxChRef.current);
+        inboxChRef.current = null;
+      }
+      if (notifChRef.current) {
+        supabase.removeChannel(notifChRef.current);
+        notifChRef.current = null;
+      }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -213,7 +233,7 @@ export default function Navbar({
         <div className="max-w-7xl mx-auto w-full px-6 lg:px-8 flex items-center justify-between h-16">
 
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 flex-shrink-0">
+          <Link href="/" prefetch={true} className="flex items-center gap-2 flex-shrink-0">
             <span className="text-2xl">💘</span>
             <span className="text-xl font-extrabold tracking-tight text-rose-500">Sparks</span>
           </Link>
@@ -231,6 +251,7 @@ export default function Navbar({
                 <Link
                   key={link.id}
                   href={link.href}
+                  prefetch={true}
                   aria-current={active ? "page" : undefined}
                   className={`relative flex items-center gap-1.5 px-4 py-2 rounded-full text-sm
                     font-medium transition-colors ${
@@ -255,6 +276,7 @@ export default function Navbar({
           <div className="flex items-center gap-3">
             <Link
               href="/notifications"
+              prefetch={true}
               className="relative p-2 rounded-full hover:bg-gray-50 transition-colors"
               aria-label="Notifications"
             >
@@ -264,7 +286,7 @@ export default function Navbar({
               )}
             </Link>
 
-            <Link href="/profile" aria-label="Your profile">
+            <Link href="/profile" prefetch={true} aria-label="Your profile">
               <NavAvatar />
             </Link>
 
@@ -284,13 +306,14 @@ export default function Navbar({
       {/* ── MOBILE TOP HEADER ── */}
       <header className="md:hidden sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
         <div className="flex items-center justify-between px-4 py-3">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" prefetch={true} className="flex items-center gap-2">
             <span className="text-2xl">💘</span>
             <span className="text-xl font-extrabold tracking-tight text-rose-500">Sparks</span>
           </Link>
           <div className="flex items-center gap-1">
             <Link
               href="/notifications"
+              prefetch={true}
               className="relative p-2 rounded-full hover:bg-gray-50 transition-colors"
               aria-label="Notifications"
             >
@@ -327,6 +350,7 @@ export default function Navbar({
               <Link
                 key={tab.id}
                 href={tab.href}
+                prefetch={true}
                 aria-current={active ? "page" : undefined}
                 className={`flex-1 flex flex-col items-center justify-center py-3 gap-0.5
                   transition-colors relative ${
