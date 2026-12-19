@@ -7,6 +7,7 @@ import {
   Eye, EyeOff, Heart, Loader2, User, MapPin, FileText, ChevronDown,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import FyvorexBadge from "@/components/FyvorexBadge";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -298,6 +299,11 @@ export default function SignupPage() {
             Sign in
           </Link>
         </p>
+
+        {/* Developer credit */}
+        <div className="mt-6">
+          <FyvorexBadge />
+        </div>
       </div>
     </main>
   );

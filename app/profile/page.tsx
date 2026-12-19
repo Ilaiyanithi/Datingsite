@@ -8,6 +8,7 @@ import {
 import SparksNav from "../components/SparksNav";
 import { useUserContext } from "../components/UserContext";
 import { supabase, getCurrentUser } from "@/lib/supabase";
+import FyvorexBadge from "@/components/FyvorexBadge";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -375,6 +376,11 @@ export default function ProfilePage() {
           </form>
         )}
       </main>
+
+      {/* Developer credit — bottom of the profile container, clear of the fixed mobile nav */}
+      <footer className="shrink-0 bg-gray-50 pb-24 pt-6 text-center md:pb-6">
+        <FyvorexBadge />
+      </footer>
     </div>
   );
 }

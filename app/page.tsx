@@ -6,6 +6,7 @@ import { Heart, X, Loader2, MapPin, Send, Sparkles } from "lucide-react";
 import SparksNav, { AuthGuard } from "./components/SparksNav";
 import { supabase, getCurrentUser } from "@/lib/supabase";
 import { runMatchFlow } from "@/lib/matchFlow";
+import FyvorexBadge from "@/components/FyvorexBadge";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -327,6 +328,11 @@ export default function HomePage() {
           </div>
         )}
       </main>
+
+      {/* Developer credit — sits below the grid, above the mobile bottom nav */}
+      <footer className="shrink-0 bg-gray-50 pb-24 pt-6 text-center md:pb-6">
+        <FyvorexBadge />
+      </footer>
     </div>
   );
 }

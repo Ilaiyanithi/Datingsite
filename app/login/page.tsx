@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff, Heart, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import FyvorexBadge from "@/components/FyvorexBadge";
 
 const inputCls =
   "w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm text-gray-900 " +
@@ -149,6 +150,11 @@ export default function LoginPage() {
             Sign up
           </Link>
         </p>
+
+        {/* Developer credit */}
+        <div className="mt-6">
+          <FyvorexBadge />
+        </div>
       </div>
     </main>
   );

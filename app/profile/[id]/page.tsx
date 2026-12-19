@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Navbar, { AuthGuard } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
+import FyvorexBadge from "@/components/FyvorexBadge";
 
 type RelationshipStatus =
   | "Friendship"
@@ -77,6 +78,11 @@ export default function PublicProfilePage() {
       >
         <PublicProfileContent />
       </Suspense>
+
+      {/* Developer credit — bottom of the profile container, clear of the fixed mobile nav */}
+      <footer className="shrink-0 bg-gray-50 pb-24 pt-6 text-center md:pb-6">
+        <FyvorexBadge />
+      </footer>
     </div>
   );
 }
