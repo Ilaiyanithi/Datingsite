@@ -9,13 +9,13 @@ export function AuthBrandHeader({ title, subtitle }: AuthBrandHeaderProps) {
       <div className="mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-sm shadow-rose-500/15">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/logo.jpg"
-          alt="Laya logo"
+          src="/logo.png"
+          alt="ilaiyaah logo"
           className="h-full w-full object-cover"
         />
       </div>
       <span className="text-xs font-semibold uppercase tracking-[0.2em] text-rose-500 dark:text-rose-400 mb-2">
-        Laya
+        ilaiyaah
       </span>
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
         {title}

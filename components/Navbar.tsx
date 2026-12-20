@@ -286,11 +286,11 @@ function NavbarContent({
           <Link href="/" prefetch={true} className="flex items-center gap-2 flex-shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/logo.jpg"
-              alt="Laya logo"
+              src="/logo.png"
+              alt="ilaiyaah logo"
               className="h-9 w-9 rounded-lg object-cover mix-blend-multiply"
             />
-            <span className="text-xl font-extrabold tracking-tight text-rose-500">Laya</span>
+            <span className="text-xl font-extrabold tracking-tight text-rose-500">ilaiyaah</span>
           </Link>
 
           {/* Nav links with badges */}
@@ -366,11 +366,11 @@ function NavbarContent({
           <Link href="/" prefetch={true} className="flex items-center justify-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/logo.jpg"
-              alt="Laya logo"
+              src="/logo.png"
+              alt="ilaiyaah logo"
               className="h-8 w-8 rounded-lg object-cover mix-blend-multiply"
             />
-            <span className="text-xl font-extrabold tracking-tight text-rose-500">Laya</span>
+            <span className="text-xl font-extrabold tracking-tight text-rose-500">ilaiyaah</span>
           </Link>
 
           <div className="flex items-center justify-end">

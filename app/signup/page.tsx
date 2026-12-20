@@ -127,12 +127,12 @@ export default function SignupPage() {
           <div className="w-20 h-20 rounded-2xl bg-white border border-rose-100 flex items-center justify-center shadow-lg overflow-hidden mb-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/logo.jpg"
-              alt="Laya logo"
+              src="/logo.png"
+              alt="ilaiyaah logo"
               className="w-full h-full object-cover"
             />
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Laya</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">ilaiyaah</h1>
           <p className="mt-1 text-sm text-gray-500">Create your account and start connecting</p>
         </div>
 

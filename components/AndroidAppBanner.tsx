@@ -55,7 +55,7 @@ export default function AndroidAppBanner({
           </div>
         )}
         <div className={centered ? "flex-1" : ""}>
-          <p className="text-sm font-bold text-gray-900">Get the Laya Android App</p>
+          <p className="text-sm font-bold text-gray-900">Get the ilaiyaah Android App</p>
           <p className="text-xs text-gray-500">{subtitle}</p>
         </div>
       </div>

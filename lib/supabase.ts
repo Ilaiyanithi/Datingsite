@@ -19,7 +19,7 @@ export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnon);
 
 if (!isSupabaseConfigured && typeof window !== "undefined") {
   console.warn(
-    "[Laya] Missing NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY. " +
+    "[ilaiyaah] Missing NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY. " +
     "Create .env.local with your Supabase project's API values and restart the dev server."
   );
 }
