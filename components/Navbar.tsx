@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Home, Heart, MessageCircle, User, LogOut } from "lucide-react";
+import { Bell, Home, Heart, MessageCircle, Search, User, LogOut } from "lucide-react";
 import { supabase, getCurrentUser } from "@/lib/supabase";
 import { useUserContext } from "@/app/components/UserContext";
 
@@ -21,7 +21,7 @@ export const MOBILE_NAV_LINKS = [
   { id: "home", href: "/", icon: <Home size={22} />, label: "Home" },
   { id: "match", href: "/match", icon: <Heart size={22} />, label: "Match" },
   { id: "inbox", href: "/inbox", icon: <MessageCircle size={22} />, label: "Inbox" },
-  { id: "notifications", href: "/notifications", icon: <Bell size={22} />, label: "Alerts" },
+  { id: "search", href: "/search", icon: <Search size={22} />, label: "Search" },
   { id: "profile", href: "/profile", icon: <User size={22} />, label: "Profile" },
 ];
 
@@ -199,6 +199,30 @@ function NavAvatar() {
   );
 }
 
+// ─── Bottom-nav avatar (logged-in user photo or initial) ─────────────────────
+
+function NavTabAvatar({ active }: { active: boolean }) {
+  const { profile } = useUserContext();
+  if (profile?.avatar_url) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={profile.avatar_url}
+        alt={profile.name || "Your profile"}
+        className={`h-6 w-6 rounded-full object-cover ${active ? "ring-2 ring-pink-500" : "ring-1 ring-gray-200"}`}
+      />
+    );
+  }
+  const initial = (profile?.name ?? "").trim().charAt(0).toUpperCase() || "?";
+  return (
+    <div className={`flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br
+      from-rose-400 to-pink-500 text-[10px] font-bold text-white select-none
+      ${active ? "ring-2 ring-pink-500" : ""}`}>
+      {initial}
+    </div>
+  );
+}
+
 // ─── AuthGuard ────────────────────────────────────────────────────────────────
 
 export function AuthGuard() {
@@ -335,8 +359,11 @@ function NavbarContent({
 
       {/* ── MOBILE TOP HEADER ── */}
       <header className="md:hidden sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
-        <div className="flex items-center justify-between px-4 py-3">
-          <Link href="/" prefetch={true} className="flex items-center gap-2">
+        {/* 3-column grid: spacer | perfectly centered logo | bell far right */}
+        <div className="grid grid-cols-3 items-center px-4 py-3">
+          <span aria-hidden="true" />
+
+          <Link href="/" prefetch={true} className="flex items-center justify-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo.jpg"
@@ -345,7 +372,8 @@ function NavbarContent({
             />
             <span className="text-xl font-extrabold tracking-tight text-rose-500">Laya</span>
           </Link>
-          <div className="flex items-center gap-1">
+
+          <div className="flex items-center justify-end">
             <Link
               href="/notifications"
               prefetch={true}
@@ -357,13 +385,6 @@ function NavbarContent({
                 <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white" />
               )}
             </Link>
-            <button
-              onClick={handleLogout}
-              className="p-2 rounded-full text-gray-500 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
-              aria-label="Logout"
-            >
-              <LogOut size={20} />
-            </button>
           </div>
         </div>
       </header>
@@ -376,11 +397,7 @@ function NavbarContent({
         <div className="flex">
           {MOBILE_NAV_LINKS.map(tab => {
             const active = pathname === tab.href;
-            const badge = tab.id === "inbox"
-              ? liveInbox
-              : tab.id === "notifications"
-                ? notifBadge
-                : 0;
+            const badge = tab.id === "inbox" ? liveInbox : 0;
             return (
               <Link
                 key={tab.id}
@@ -393,7 +410,9 @@ function NavbarContent({
                 aria-label={tab.label}
               >
                 <div className="relative">
-                  {tab.icon}
+                  {tab.id === "profile"
+                    ? <NavTabAvatar active={active} />
+                    : tab.icon}
                   {badge > 0 && (
                     <span className="absolute -top-1 -right-2 min-w-4 h-4 rounded-full bg-rose-500
                       flex items-center justify-center px-0.5 text-[9px] font-bold text-white">

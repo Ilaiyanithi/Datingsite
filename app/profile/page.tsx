@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Camera, CheckCircle, AlertCircle, MapPin, User, FileText, Heart, Loader2,
+  Camera, CheckCircle, AlertCircle, MapPin, User, FileText, Heart, Loader2, LogOut,
 } from "lucide-react";
 import SparksNav from "../components/SparksNav";
 import { useUserContext } from "../components/UserContext";
@@ -229,6 +229,13 @@ export default function ProfilePage() {
     }
   }
 
+  // ── Logout ───────────────────────────────────────────────────────────────
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.replace("/login");
+  }
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
@@ -376,6 +383,19 @@ export default function ProfilePage() {
           </form>
         )}
       </main>
+
+      {/* Logout — the profile screen owns sign-out on mobile since the header
+          no longer carries a Logout button. Sits above the developer credit. */}
+      <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6 md:pb-0">
+        <button
+          onClick={handleLogout}
+          className="flex w-full items-center justify-center gap-2 rounded-full border border-red-200
+            bg-white py-3 text-sm font-semibold text-red-600 shadow-sm transition-colors
+            hover:bg-red-50 active:scale-[0.98] cursor-pointer"
+        >
+          <LogOut size={16} /> Logout
+        </button>
+      </div>
 
       {/* Developer credit — bottom of the profile container, clear of the fixed mobile nav */}
       <footer className="shrink-0 bg-gray-50 pb-24 pt-6 text-center md:pb-6">
