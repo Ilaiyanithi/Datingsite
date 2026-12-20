@@ -58,17 +58,14 @@ export default function LoginPage() {
     <main className="flex min-h-screen w-full items-center justify-center bg-gradient-to-br from-rose-50 via-pink-50 to-orange-50 px-4 py-10">
       <div className="w-full max-w-[440px]">
 
-        {/* Brand */}
+        {/* Brand — wordmark only */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-20 h-20 rounded-2xl bg-white border border-rose-100 flex items-center justify-center shadow-lg overflow-hidden mb-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo.png"
-              alt="ilaiyaah logo"
-              className="w-full h-full object-cover"
-            />
-          </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">ilaiyaah</h1>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt="ilaiyaah"
+            className="h-11 w-auto mx-auto object-contain mb-2"
+          />
           <p className="mt-1 text-sm text-gray-500">Welcome back — sign in to continue</p>
         </div>
 

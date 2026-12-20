@@ -282,15 +282,14 @@ function NavbarContent({
       <header className="hidden md:flex sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
         <div className="max-w-7xl mx-auto w-full px-6 lg:px-8 flex items-center justify-between h-16">
 
-          {/* Logo */}
-          <Link href="/" prefetch={true} className="flex items-center gap-2 flex-shrink-0">
+          {/* Logo — wordmark only */}
+          <Link href="/" prefetch={true} className="flex items-center flex-shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo.png"
-              alt="ilaiyaah logo"
-              className="h-9 w-9 rounded-lg object-cover mix-blend-multiply"
+              alt="ilaiyaah"
+              className="h-9 w-auto object-contain"
             />
-            <span className="text-xl font-extrabold tracking-tight text-rose-500">ilaiyaah</span>
           </Link>
 
           {/* Nav links with badges */}
@@ -363,14 +362,13 @@ function NavbarContent({
         <div className="grid grid-cols-3 items-center px-4 py-3">
           <span aria-hidden="true" />
 
-          <Link href="/" prefetch={true} className="flex items-center justify-center gap-2">
+          <Link href="/" prefetch={true} className="flex items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo.png"
-              alt="ilaiyaah logo"
-              className="h-8 w-8 rounded-lg object-cover mix-blend-multiply"
+              alt="ilaiyaah"
+              className="h-8 w-auto object-contain"
             />
-            <span className="text-xl font-extrabold tracking-tight text-rose-500">ilaiyaah</span>
           </Link>
 
           <div className="flex items-center justify-end">
