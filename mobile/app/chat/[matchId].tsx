@@ -4,7 +4,7 @@ import {
   Alert,
   FlatList,
   Image,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useAuth } from '@/lib/AuthContext';
@@ -42,6 +43,7 @@ export default function ChatScreen() {
   const { matchId } = useLocalSearchParams<{ matchId: string }>();
   const { user, profile: myProfile } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [otherUser, setOtherUser] = useState<Profile | null>(null);
   const [threadIds, setThreadIds] = useState<string[]>([]);
@@ -49,6 +51,7 @@ export default function ChatScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -178,6 +181,24 @@ export default function ChatScreen() {
   }, [user?.id, matchId]);
 
   useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => {
+        setKeyboardHeight(e.endCoordinates.height);
+        setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+      }
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     if (messages.length > 0) {
       setTimeout(() => {
         listRef.current?.scrollToEnd({ animated: true });
@@ -240,11 +261,7 @@ export default function ChatScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
-    >
+    <View style={styles.container}>
       <Stack.Screen
         options={{
           headerTitle: () =>
@@ -297,9 +314,11 @@ export default function ChatScreen() {
       ) : (
         <FlatList
           ref={listRef}
+          style={styles.messagesFlex}
           data={messages}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.messagesList}
+          keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <View style={styles.center}>
               <Text style={styles.emptyTitle}>No messages yet</Text>
@@ -342,7 +361,12 @@ export default function ChatScreen() {
       )}
 
       {/* Composer */}
-      <View style={styles.composer}>
+      <View
+        style={[
+          styles.composer,
+          { marginBottom: keyboardHeight > 0 ? keyboardHeight : insets.bottom },
+        ]}
+      >
         <TextInput
           style={styles.input}
           placeholder={
@@ -373,12 +397,13 @@ export default function ChatScreen() {
           />
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
+  messagesFlex: { flex: 1 },
   headerProfile: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -427,10 +452,10 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: PRIMARY_PINK,
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     fontSize: 15,
     color: '#111827',
