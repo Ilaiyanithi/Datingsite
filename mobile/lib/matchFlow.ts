@@ -129,3 +129,46 @@ export async function runMatchFlow(
   await insertNotif(receiverId, `${senderName} sent you a match request!`);
   return { case: 'sent', matchId };
 }
+
+export async function acceptMatchRequest(
+  matchId: string,
+  acceptorId: string,
+  acceptorName: string,
+  requesterId: string,
+  requesterName: string
+): Promise<string> {
+  const rows = await fetchPairRows(acceptorId, requesterId);
+
+  if (rows.length === 0) {
+    const { error } = await supabase
+      .from('matches')
+      .update({ status: 'matched' })
+      .eq('id', matchId);
+    if (error) dbErr('matches.update (accept)', error);
+    await Promise.all([
+      insertNotif(
+        acceptorId,
+        `It's a match! You and ${requesterName} can now message each other.`
+      ),
+      insertNotif(
+        requesterId,
+        `${acceptorName} accepted your request! You can now message each other.`
+      ),
+    ]);
+    return matchId;
+  }
+
+  await setPairStatus(rows, 'matched');
+  await Promise.all([
+    insertNotif(
+      acceptorId,
+      `It's a match! You and ${requesterName} can now message each other.`
+    ),
+    insertNotif(
+      requesterId,
+      `${acceptorName} accepted your request! You can now message each other.`
+    ),
+  ]);
+
+  return rows[0].id;
+}

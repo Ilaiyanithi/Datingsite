@@ -9,10 +9,7 @@ import 'react-native-reanimated';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { PRIMARY_PINK } from '@/lib/types';
 
-export {
-  // Catch any errors thrown by the Layout component.
-  ErrorBoundary,
-} from 'expo-router';
+export { ErrorBoundary } from 'expo-router';
 
 export const unstable_settings = {
   initialRouteName: '(tabs)',
@@ -94,16 +91,45 @@ function RootLayoutNav() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        headerTintColor: '#111827',
+        headerStyle: { backgroundColor: '#FFFFFF' },
+      }}
+    >
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="notifications"
+        options={{
+          headerShown: true,
+          title: 'Notifications',
+          headerBackTitle: 'Back',
+        }}
+      />
+      <Stack.Screen
+        name="chat/[matchId]"
+        options={{
+          headerShown: true,
+          title: 'Chat',
+          headerBackTitle: 'Inbox',
+        }}
+      />
+      <Stack.Screen
+        name="profile/[id]"
+        options={{
+          headerShown: true,
+          title: 'Profile',
+          headerBackTitle: 'Back',
+        }}
+      />
       <Stack.Screen
         name="modal"
         options={{
           presentation: 'modal',
           headerShown: true,
           title: 'Notifications',
-          headerTintColor: '#111827',
         }}
       />
     </Stack>

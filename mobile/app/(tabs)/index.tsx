@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -284,35 +285,6 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Horizontal Relationship Filter Chips */}
-      <View style={styles.filtersContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filtersContent}
-        >
-          {FILTER_OPTIONS.map((option) => {
-            const active = activeFilter === option;
-            return (
-              <Pressable
-                key={option}
-                onPress={() => setActiveFilter(option)}
-                style={[styles.filterChip, active && styles.filterChipActive]}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    active && styles.filterChipTextActive,
-                  ]}
-                >
-                  {option}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-
       {/* Error Banner */}
       {errorMsg ? (
         <View style={styles.errorBanner}>
@@ -341,6 +313,7 @@ export default function HomeScreen() {
           />
         }
       >
+        {/* "Discover People" + count row ABOVE filter chips (matches web app/page.tsx) */}
         <View style={styles.feedHeader}>
           <Text style={styles.feedTitle}>Discover People</Text>
           <Text style={styles.feedCount}>
@@ -351,6 +324,34 @@ export default function HomeScreen() {
                 }`}
           </Text>
         </View>
+
+        {/* Horizontal Relationship Filter Chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filtersContent}
+          style={styles.filtersScroll}
+        >
+          {FILTER_OPTIONS.map((option) => {
+            const active = activeFilter === option;
+            return (
+              <Pressable
+                key={option}
+                onPress={() => setActiveFilter(option)}
+                style={[styles.filterChip, active && styles.filterChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    active && styles.filterChipTextActive,
+                  ]}
+                >
+                  {option}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
         {loading ? (
           <View style={styles.centerState}>
@@ -397,6 +398,18 @@ export default function HomeScreen() {
             />
           ))
         )}
+
+        {/* Subtle FYVOREX footer */}
+        <Pressable
+          onPress={() => {
+            void Linking.openURL('https://www.fyvorex.com');
+          }}
+          style={styles.footerCredit}
+        >
+          <Text style={styles.footerCreditText}>
+            Developed by <Text style={styles.footerBrand}>FYVOREX</Text>
+          </Text>
+        </Pressable>
       </ScrollView>
 
       {/* Mutual Match Modal */}
@@ -442,15 +455,28 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F9FAFB',
   },
-  filtersContainer: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-    paddingVertical: 10,
+  filtersScroll: {
+    marginHorizontal: -16,
+    marginTop: -6,
   },
   filtersContent: {
     paddingHorizontal: 16,
+    paddingBottom: 2,
     gap: 8,
+  },
+  footerCredit: {
+    marginTop: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  footerCreditText: {
+    fontSize: 12,
+    color: '#9CA3AF',
+  },
+  footerBrand: {
+    fontWeight: '700',
+    color: '#4B5563',
+    letterSpacing: 0.8,
   },
   filterChip: {
     paddingHorizontal: 14,

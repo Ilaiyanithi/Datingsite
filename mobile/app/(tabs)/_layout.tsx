@@ -2,18 +2,25 @@ import { Link, Tabs } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useAuth } from '@/lib/AuthContext';
+import { useLiveBadges } from '@/lib/useLiveBadges';
 import { getAvatarColor, getInitials, PRIMARY_PINK } from '@/lib/types';
 
-function HeaderBrandLogo() {
+function HeaderWordmarkLogo() {
   return (
-    <View style={styles.headerLogoWrap}>
-      <Image
-        source={require('../../assets/images/logo.png')}
-        style={styles.headerLogo}
-        resizeMode="contain"
-        accessibilityLabel="ilaiyaah logo"
-      />
-      <Text style={styles.headerBrandText}>ilaiyaah</Text>
+    <Image
+      source={require('../../assets/images/logo.png')}
+      style={styles.headerLogo}
+      resizeMode="contain"
+      accessibilityLabel="ilaiyaah logo"
+    />
+  );
+}
+
+function RedBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <View style={styles.badge}>
+      <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
     </View>
   );
 }
@@ -47,6 +54,9 @@ function ProfileTabIcon({ focused }: { focused: boolean }) {
 }
 
 export default function TabLayout() {
+  const { user } = useAuth();
+  const { inboxUnread, notifUnread } = useLiveBadges(user?.id);
+
   return (
     <Tabs
       screenOptions={{
@@ -57,9 +67,9 @@ export default function TabLayout() {
         headerStyle: styles.header,
         headerTitleAlign: 'center',
         headerShadowVisible: true,
-        headerTitle: () => <HeaderBrandLogo />,
+        headerTitle: () => <HeaderWordmarkLogo />,
         headerRight: () => (
-          <Link href="/modal" asChild>
+          <Link href="/notifications" asChild>
             <Pressable
               style={({ pressed }) => [
                 styles.bellButton,
@@ -68,15 +78,18 @@ export default function TabLayout() {
               accessibilityLabel="Notifications"
               hitSlop={8}
             >
-              <SymbolView
-                name={{
-                  ios: 'bell',
-                  android: 'notifications',
-                  web: 'notifications',
-                }}
-                size={23}
-                tintColor="#374151"
-              />
+              <View style={styles.iconWithBadge}>
+                <SymbolView
+                  name={{
+                    ios: 'bell',
+                    android: 'notifications',
+                    web: 'notifications',
+                  }}
+                  size={23}
+                  tintColor="#374151"
+                />
+                <RedBadge count={notifUnread} />
+              </View>
             </Pressable>
           </Link>
         ),
@@ -121,15 +134,18 @@ export default function TabLayout() {
         options={{
           title: 'Inbox',
           tabBarIcon: ({ color, focused }) => (
-            <SymbolView
-              name={{
-                ios: focused ? 'bubble.left.fill' : 'bubble.left',
-                android: 'chat_bubble',
-                web: 'chat_bubble',
-              }}
-              size={22}
-              tintColor={color}
-            />
+            <View style={styles.iconWithBadge}>
+              <SymbolView
+                name={{
+                  ios: focused ? 'bubble.left.fill' : 'bubble.left',
+                  android: 'chat_bubble',
+                  web: 'chat_bubble',
+                }}
+                size={22}
+                tintColor={color}
+              />
+              <RedBadge count={inboxUnread} />
+            </View>
           ),
         }}
       />
@@ -167,26 +183,39 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F3F4F6',
   },
-  headerLogoWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   headerLogo: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-  },
-  headerBrandText: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: PRIMARY_PINK,
-    letterSpacing: -0.4,
+    height: 32,
+    width: 120,
   },
   bellButton: {
     marginRight: 16,
     padding: 6,
     borderRadius: 999,
+  },
+  iconWithBadge: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: {
+    position: 'absolute',
+    top: -5,
+    right: -8,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+    lineHeight: 11,
   },
   tabBar: {
     backgroundColor: '#FFFFFF',
