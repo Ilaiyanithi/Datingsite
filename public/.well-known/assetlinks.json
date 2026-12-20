@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.datingsite_jet.twa",
+        "sha256_cert_fingerprints": ["8E:B2:B7:AC:07:FD:CB:84:73:5C:77:9D:BD:2C:41:17:D6:DD:6C:B1:0B:3D:05:C3:8F:D5:CB:50:CD:7A:CB:0F"]
+      }
+    }]

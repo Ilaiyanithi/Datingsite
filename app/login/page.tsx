@@ -3,9 +3,10 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff, Loader2, Smartphone, Download } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import FyvorexBadge from "@/components/FyvorexBadge";
+import AndroidAppBanner from "@/components/AndroidAppBanner";
 
 const inputCls =
   "w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm text-gray-900 " +
@@ -57,17 +58,14 @@ export default function LoginPage() {
     <main className="flex min-h-screen w-full items-center justify-center bg-gradient-to-br from-rose-50 via-pink-50 to-orange-50 px-4 py-10">
       <div className="w-full max-w-[440px]">
 
-        {/* Brand */}
+        {/* Brand — wordmark only */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-20 h-20 rounded-2xl bg-white border border-rose-100 flex items-center justify-center shadow-lg overflow-hidden mb-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo.jpg"
-              alt="Laya logo"
-              className="w-full h-full object-cover"
-            />
-          </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Laya</h1>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt="ilaiyaah"
+            className="h-11 w-auto mx-auto object-contain mb-2"
+          />
           <p className="mt-1 text-sm text-gray-500">Welcome back — sign in to continue</p>
         </div>
 
@@ -156,26 +154,11 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        {/* Android app download showcase */}
-        <div className="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-pink-100
-          bg-white/70 p-4 text-center sm:flex-row sm:text-left">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm">
-            <Smartphone size={20} />
-          </div>
-          <div className="flex-1">
-            <p className="text-sm font-bold text-gray-900">Get the Laya Android App</p>
-            <p className="text-xs text-gray-500">Fuller screen, faster chats, always at hand.</p>
-          </div>
-          <a
-            href="/Laya.apk"
-            download="Laya.apk"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full
-              bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm
-              transition-colors hover:bg-rose-600 active:scale-[0.98] sm:w-auto"
-          >
-            <Download size={16} /> Download APK
-          </a>
-        </div>
+        {/* Android app download showcase — hidden inside the installed APK/PWA */}
+        <AndroidAppBanner
+          variant="centered"
+          subtitle="Fuller screen, faster chats, always at hand."
+        />
 
         {/* Developer credit */}
         <div className="mt-6">

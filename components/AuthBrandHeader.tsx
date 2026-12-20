@@ -6,17 +6,13 @@ interface AuthBrandHeaderProps {
 export function AuthBrandHeader({ title, subtitle }: AuthBrandHeaderProps) {
   return (
     <header className="flex flex-col items-center text-center mb-8">
-      <div className="mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-sm shadow-rose-500/15">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/logo.jpg"
-          alt="Laya logo"
-          className="h-full w-full object-cover"
-        />
-      </div>
-      <span className="text-xs font-semibold uppercase tracking-[0.2em] text-rose-500 dark:text-rose-400 mb-2">
-        Laya
-      </span>
+      {/* Wordmark logo */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/logo.png"
+        alt="ilaiyaah"
+        className="h-11 w-auto mx-auto object-contain mb-4"
+      />
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
         {title}
       </h1>

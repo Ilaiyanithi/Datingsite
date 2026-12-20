@@ -564,7 +564,7 @@ function MatchInner() {
                 </p>
                 <p className="text-sm mt-1 text-gray-400">
                   {filter !== "All" ? `No more ${filter} profiles — try a different filter.`
-                    : deck.length === 0 ? "Invite friends to join Laya!"
+                    : deck.length === 0 ? "Invite friends to join ilaiyaah!"
                       : "Check back soon for new people."}
                 </p>
                 {filter !== "All" && (

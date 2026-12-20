@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, X, Loader2, MapPin, Send, Sparkles, Smartphone, Download } from "lucide-react";
+import { Heart, X, Loader2, MapPin, Send, Sparkles } from "lucide-react";
 import SparksNav, { AuthGuard } from "./components/SparksNav";
 import { supabase, getCurrentUser } from "@/lib/supabase";
 import { runMatchFlow } from "@/lib/matchFlow";
 import FyvorexBadge from "@/components/FyvorexBadge";
+import AndroidAppBanner from "@/components/AndroidAppBanner";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -277,30 +278,8 @@ export default function HomePage() {
       )}
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-8">
-        {/* Android app download showcase */}
-        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-pink-100
-          bg-gradient-to-r from-rose-50 via-pink-50 to-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm">
-              <Smartphone size={20} />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-gray-900">Get the Laya Android App</p>
-              <p className="text-xs text-gray-500">
-                Install on your phone — fullscreen, faster, no browser needed.
-              </p>
-            </div>
-          </div>
-          <a
-            href="/Laya.apk"
-            download="Laya.apk"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full
-              bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm
-              transition-colors hover:bg-rose-600 active:scale-[0.98] sm:w-auto"
-          >
-            <Download size={16} /> Download APK
-          </a>
-        </div>
+        {/* Android app download showcase — hidden inside the installed APK/PWA */}
+        <AndroidAppBanner />
 
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">
